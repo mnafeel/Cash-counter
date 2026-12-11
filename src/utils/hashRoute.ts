@@ -23,6 +23,7 @@ const KNOWN_ROUTES = new Set([
   '/history',
   '/loan',
   '/staff',
+  '/superman',
   '/reports',
   '/settings',
   '/adjustments',

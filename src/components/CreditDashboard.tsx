@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { AppData, ReminderAlertSettings, Sale, SaleReturnEntry } from '../types'
 import { useCash } from '../context/CashContext'
 import { useDeferredSearch } from '../hooks/useDeferredSearch'
@@ -26,6 +27,7 @@ import DetailDateFilter, { type DetailDateFilterMode } from './DetailDateFilter'
 import { filterByDetailDate } from '../utils/detailDateFilter'
 import { toInputDate } from '../utils/salesReport'
 import { printCreditDuesReport } from '../utils/duesReport'
+import { formatReturnSourceBillNumber } from '../utils/returnBillNumbers'
 import {
   formatSaleReturnLine,
   saleBalanceAfterReturns,
@@ -80,6 +82,7 @@ export default function CreditDashboard({
   onReplaceSaleReturns,
   onCancelSaleReturn,
 }: CreditDashboardProps) {
+  const navigate = useNavigate()
   const { applyBulkSaleCreditPayments } = useCash()
   const { value: query, setValue: setQuery, deferredValue: deferredQuery } = useDeferredSearch()
   const [listFilter, setListFilter] = useState<CreditListFilter>(initialFilter)
@@ -266,7 +269,22 @@ export default function CreditDashboard({
             ariaLabel={selectedName ? 'Back to parties' : 'Back'}
           />
         }
-          right={<PageCloseButton onClick={onClose} />}
+          right={
+            <>
+              <button
+                type="button"
+                className="customer-superman-btn"
+                onClick={() => {
+                  onClose()
+                  navigate('/superman')
+                }}
+              >
+                <span aria-hidden="true">🦸</span>
+                <span>Superman</span>
+              </button>
+              <PageCloseButton onClick={onClose} />
+            </>
+          }
         />
         <header className="customer-head page-head--corners">
           <h1 className="customer-title">
@@ -869,6 +887,11 @@ function CreditCustomerDetail({
           open
           onClose={() => setReturnSale(null)}
           customerName={summary.name}
+          estimateName={summary.name}
+          billNumber={formatReturnSourceBillNumber(
+            data.sales.find((row) => row.id === returnSale.id) ?? returnSale,
+          )}
+          returnNumberScope={returnSale.id}
           originalBill={saleGrossBillAmount(
             data.sales.find((row) => row.id === returnSale.id) ?? returnSale,
           )}

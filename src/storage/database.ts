@@ -1,4 +1,4 @@
-import type { AppData, AppTheme, CustomerAdvanceLedgerEntry, Expense, ExpenseCreditPayment, ExpensePayType, Loan, LoanKind, LoanPaySource, PayType, PendingBalanceTransfer, ReminderAlertSettings, Sale, SaleReturnEntry, StaffBonusMemberShare, StaffBonusMonthSettings, StaffBonusPart, StaffLeave, StaffLeaveType, StaffMember, StaffSalaryAdvance, SupplierEntry, TransferDirection, CustomerReminderMap, TrashedRecord, TrashKind } from '../types'
+import type { AppData, AppTheme, BillingProduct, BillingProductUnit, CustomerAdvanceLedgerEntry, CustomerProfile, Expense, ExpenseCreditPayment, ExpensePayType, Loan, LoanKind, LoanPaySource, PayType, PendingBalanceTransfer, ReminderAlertSettings, Sale, SaleBillLine, SaleReturnEntry, StaffBonusMemberShare, StaffBonusMonthSettings, StaffBonusPart, StaffLeave, StaffLeaveType, StaffMember, StaffSalaryAdvance, SupplierEntry, TransferDirection, CustomerReminderMap, TrashedRecord, TrashKind } from '../types'
 import { DEFAULT_REMINDER_ALERTS, LOCAL_UPDATED_AT_KEY, LOCAL_USER_UID_KEY, STORAGE_KEY } from '../types'
 import { buildCustomerSummaries } from '../utils/customerLedger'
 import {
@@ -67,6 +67,12 @@ import {
   salePendingLegAmount,
   saleReturnTotal,
 } from '../utils/saleReturns'
+import {
+  allocateUtilityBillNumber,
+  findUtilityPendingChild,
+  noteUtilityBillNumberUsed,
+  resolveUtilityCreatedBill,
+} from '../utils/utilityBilling'
 
 const defaultData: AppData = {
   openingBalance: 0,
@@ -75,6 +81,8 @@ const defaultData: AppData = {
   homePin: '0000',
   theme: 'premium',
   suppliers: [],
+  billingProducts: [],
+  customerProfiles: [],
   sales: [],
   expenses: [],
   loans: [],
@@ -138,6 +146,143 @@ export function normalizeSuppliers(raw: unknown): SupplierEntry[] {
     seen.set(key, { name, items: Array.from(mergedItems.values()) })
   }
   return Array.from(seen.values())
+}
+
+function normalizeBillingUnit(value: unknown): BillingProductUnit {
+  return value === 'boxes' ? 'boxes' : 'pieces'
+}
+
+export function normalizeBillingProducts(raw: unknown): BillingProduct[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Map<string, BillingProduct>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Partial<BillingProduct>
+    const alias = typeof row.alias === 'string' ? row.alias.trim().toUpperCase().replace(/\s+/g, '') : ''
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    if (!alias || !name) continue
+    const id =
+      typeof row.id === 'string' && row.id.trim() ? row.id.trim() : crypto.randomUUID()
+    const key = alias.toLowerCase()
+    const defaultRate =
+      row.defaultRate != null && Number.isFinite(Number(row.defaultRate)) && Number(row.defaultRate) >= 0
+        ? Math.round(Number(row.defaultRate) * 100) / 100
+        : undefined
+    seen.set(key, {
+      id,
+      alias,
+      name,
+      unit: normalizeBillingUnit(row.unit),
+      defaultRate,
+      createdAt:
+        typeof row.createdAt === 'string' && row.createdAt ? row.createdAt : new Date().toISOString(),
+      updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : undefined,
+    })
+  }
+  return Array.from(seen.values()).sort((a, b) => a.alias.localeCompare(b.alias))
+}
+
+export function normalizeCustomerProfiles(raw: unknown): CustomerProfile[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Map<string, CustomerProfile>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Partial<CustomerProfile>
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    if (!name) continue
+    const key = name.toLowerCase()
+    const phone = typeof row.phone === 'string' ? row.phone.trim() : ''
+    const address = typeof row.address === 'string' ? row.address.trim() : ''
+    const prev = seen.get(key)
+    seen.set(key, {
+      id: typeof row.id === 'string' && row.id.trim() ? row.id.trim() : prev?.id ?? crypto.randomUUID(),
+      name: prev?.name ?? name,
+      phone: phone || prev?.phone,
+      address: address || prev?.address,
+      updatedAt:
+        typeof row.updatedAt === 'string' && row.updatedAt
+          ? row.updatedAt
+          : prev?.updatedAt ?? new Date().toISOString(),
+    })
+  }
+  return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function upsertBillingProduct(
+  data: AppData,
+  input: {
+    id?: string
+    alias: string
+    name: string
+    unit: BillingProductUnit
+    defaultRate?: number
+  },
+): AppData {
+  const alias = input.alias.trim().toUpperCase().replace(/\s+/g, '')
+  const name = input.name.trim()
+  if (!alias || !name) return data
+  const now = new Date().toISOString()
+  const list = normalizeBillingProducts(data.billingProducts)
+  const existingIdx = list.findIndex(
+    (row) =>
+      (input.id && row.id === input.id) || row.alias.toLowerCase() === alias.toLowerCase(),
+  )
+  const nextRow: BillingProduct = {
+    id: existingIdx >= 0 ? list[existingIdx].id : input.id?.trim() || crypto.randomUUID(),
+    alias,
+    name,
+    unit: input.unit === 'boxes' ? 'boxes' : 'pieces',
+    defaultRate:
+      input.defaultRate != null && Number.isFinite(input.defaultRate) && input.defaultRate >= 0
+        ? Math.round(input.defaultRate * 100) / 100
+        : undefined,
+    createdAt: existingIdx >= 0 ? list[existingIdx].createdAt : now,
+    updatedAt: now,
+  }
+  const nextList =
+    existingIdx >= 0
+      ? list.map((row, i) => (i === existingIdx ? nextRow : row))
+      : [...list, nextRow]
+  const next = { ...data, billingProducts: nextList }
+  saveData(next)
+  return next
+}
+
+export function removeBillingProduct(data: AppData, productId: string): AppData {
+  const list = normalizeBillingProducts(data.billingProducts).filter((row) => row.id !== productId)
+  const next = { ...data, billingProducts: list.length > 0 ? list : [] }
+  saveData(next)
+  return next
+}
+
+export function upsertCustomerProfile(
+  data: AppData,
+  input: { name: string; phone?: string; address?: string },
+): AppData {
+  const name = input.name.trim()
+  if (!name) return data
+  const now = new Date().toISOString()
+  const list = normalizeCustomerProfiles(data.customerProfiles)
+  const key = name.toLowerCase()
+  const idx = list.findIndex((row) => row.name.toLowerCase() === key)
+  const phone = input.phone?.trim() || undefined
+  const address = input.address?.trim() || undefined
+  const nextRow: CustomerProfile = {
+    id: idx >= 0 ? list[idx].id : crypto.randomUUID(),
+    name: idx >= 0 ? list[idx].name : name,
+    phone: phone !== undefined ? phone || undefined : list[idx]?.phone,
+    address: address !== undefined ? address || undefined : list[idx]?.address,
+    updatedAt: now,
+  }
+  // When phone/address explicitly passed as empty string, clear; when undefined keep previous
+  if (input.phone !== undefined) nextRow.phone = phone || undefined
+  if (input.address !== undefined) nextRow.address = address || undefined
+
+  const nextList =
+    idx >= 0 ? list.map((row, i) => (i === idx ? nextRow : row)) : [...list, nextRow]
+  const next = { ...data, customerProfiles: nextList }
+  saveData(next)
+  return next
 }
 
 export function ensureSupplierInData(data: AppData, rawName: string): AppData {
@@ -458,6 +603,14 @@ export function mergeCloudAppData(local: AppData, remote: AppData): AppData {
       ...(normalizedRemote.suppliers ?? []),
       ...(normalizedLocal.suppliers ?? []),
     ]),
+    billingProducts: normalizeBillingProducts([
+      ...(normalizedRemote.billingProducts ?? []),
+      ...(normalizedLocal.billingProducts ?? []),
+    ]),
+    customerProfiles: normalizeCustomerProfiles([
+      ...(normalizedRemote.customerProfiles ?? []),
+      ...(normalizedLocal.customerProfiles ?? []),
+    ]),
     customerReminders: {
       ...(normalizedRemote.customerReminders ?? {}),
       ...(normalizedLocal.customerReminders ?? {}),
@@ -493,6 +646,65 @@ function normalizeCustomerAdvanceEntry(raw: unknown): CustomerAdvanceLedgerEntry
   }
   const amount = Number(row.amount)
   if (!Number.isFinite(amount) || amount <= 0) return null
+
+  const normalizeAdvanceReturnEntries = (
+    list: unknown,
+  ): SaleReturnEntry[] | undefined => {
+    if (!Array.isArray(list) || list.length === 0) return undefined
+    const out: SaleReturnEntry[] = []
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const entry = item as Partial<SaleReturnEntry>
+      const itemName = typeof entry.itemName === 'string' ? entry.itemName.trim() : ''
+      const quantity = Number(entry.quantity)
+      const rate = Number(entry.rate)
+      const lineAmount = Number(entry.amount)
+      if (!itemName || !(quantity > 0) || !Number.isFinite(rate) || rate < 0) continue
+      if (!Number.isFinite(lineAmount) || lineAmount <= 0) continue
+      out.push({
+        id: typeof entry.id === 'string' && entry.id ? entry.id : crypto.randomUUID(),
+        itemName,
+        quantity,
+        rate,
+        subtotal:
+          entry.subtotal != null && Number.isFinite(Number(entry.subtotal))
+            ? Math.round(Number(entry.subtotal) * 100) / 100
+            : undefined,
+        discountAmount:
+          entry.discountAmount != null && Number.isFinite(Number(entry.discountAmount))
+            ? Math.round(Number(entry.discountAmount) * 100) / 100
+            : undefined,
+        gstPercent:
+          entry.gstPercent != null && Number.isFinite(Number(entry.gstPercent))
+            ? Number(entry.gstPercent)
+            : undefined,
+        taxAmount:
+          entry.taxAmount != null && Number.isFinite(Number(entry.taxAmount))
+            ? Math.round(Number(entry.taxAmount) * 100) / 100
+            : undefined,
+        cgstAmount:
+          entry.cgstAmount != null && Number.isFinite(Number(entry.cgstAmount))
+            ? Math.round(Number(entry.cgstAmount) * 100) / 100
+            : undefined,
+        sgstAmount:
+          entry.sgstAmount != null && Number.isFinite(Number(entry.sgstAmount))
+            ? Math.round(Number(entry.sgstAmount) * 100) / 100
+            : undefined,
+        amount: Math.round(lineAmount * 100) / 100,
+        returnBillNumber:
+          entry.returnBillNumber != null &&
+          Number.isFinite(Number(entry.returnBillNumber)) &&
+          Number(entry.returnBillNumber) >= 1
+            ? Math.floor(Number(entry.returnBillNumber))
+            : undefined,
+        createdAt:
+          typeof entry.createdAt === 'string' && entry.createdAt
+            ? entry.createdAt
+            : new Date().toISOString(),
+      })
+    }
+    return out.length > 0 ? out : undefined
+  }
   return {
     id: row.id,
     customerName: row.customerName.trim(),
@@ -504,6 +716,8 @@ function normalizeCustomerAdvanceEntry(raw: unknown): CustomerAdvanceLedgerEntry
     saleId: typeof row.saleId === 'string' ? row.saleId : undefined,
     returnEntryId: typeof row.returnEntryId === 'string' ? row.returnEntryId : undefined,
     note: typeof row.note === 'string' ? row.note : undefined,
+    staffId: typeof row.staffId === 'string' && row.staffId.trim() ? row.staffId.trim() : undefined,
+    returnEntries: normalizeAdvanceReturnEntries(row.returnEntries),
     countInSalesOnReceive:
       typeof row.countInSalesOnReceive === 'boolean' ? row.countInSalesOnReceive : undefined,
     salesCountAmount:
@@ -610,6 +824,8 @@ export function normalizeData(parsed: Partial<AppData>): AppData {
     advanceSalesCountMode:
       parsed.advanceSalesCountMode === 'on_receive' ? 'on_receive' : 'on_bill',
     suppliers: normalizeSuppliers(parsed.suppliers),
+    billingProducts: normalizeBillingProducts(parsed.billingProducts),
+    customerProfiles: normalizeCustomerProfiles(parsed.customerProfiles),
     reminderAlerts: {
       creditDaysBefore: Math.max(0, alerts?.creditDaysBefore ?? DEFAULT_REMINDER_ALERTS.creditDaysBefore),
       chequeDaysBefore: Math.max(0, alerts?.chequeDaysBefore ?? DEFAULT_REMINDER_ALERTS.chequeDaysBefore),
@@ -899,6 +1115,7 @@ function normalizeStaffMember(raw: Partial<StaffMember>): StaffMember {
         : Math.max(0, Math.min(100, Number(raw.commissionPercent) || 0)),
     active,
     inactiveAt: active ? undefined : raw.inactiveAt ?? undefined,
+    isSalesStaff: raw.isSalesStaff === true ? true : undefined,
     createdAt: raw.createdAt ?? new Date().toISOString(),
   }
 }
@@ -1558,6 +1775,206 @@ export function addSale(
   return next
 }
 
+/** Create or update a Utilities bill.
+ *  - asPending true  → one row, status `pending` (shows on Counter Pending)
+ *  - asPending false → one row, status `paid` (Settled — not on Counter Pending)
+ */
+export function saveUtilityPendingBill(
+  data: AppData,
+  input: {
+    id?: string
+    customerName: string
+    customerPhone?: string
+    customerAddress?: string
+    billLines: SaleBillLine[]
+    discountAmount: number
+    gstPercent: number
+    cgstAmount: number
+    sgstAmount: number
+    grandTotal: number
+    utilityBillNo?: number
+    /** true = Save Pending (Counter); false = Settled */
+    asPending?: boolean
+  },
+): AppData {
+  const name = input.customerName.trim()
+  const lines = input.billLines.filter((row) => row.itemName.trim() && row.quantity > 0)
+  const grandTotal = Math.round(Math.max(0, input.grandTotal) * 100) / 100
+  const asPending = input.asPending === true
+  if (!name || lines.length === 0 || !(grandTotal > 0)) return data
+
+  let next = upsertCustomerProfile(data, {
+    name,
+    phone: input.customerPhone,
+    address: input.customerAddress,
+  })
+
+  const now = new Date().toISOString()
+  const existing = input.id ? next.sales.find((row) => row.id === input.id) : undefined
+  const created = existing ? resolveUtilityCreatedBill(existing, next.sales) : undefined
+  const billNo =
+    input.utilityBillNo ??
+    created?.utilityBillNo ??
+    existing?.utilityBillNo ??
+    allocateUtilityBillNumber()
+  noteUtilityBillNumberUsed(billNo)
+
+  const paidSoFar = created
+    ? Math.round(saleBillGroupPaidTotal(created, next.sales) * 100) / 100
+    : Math.round(Math.max(0, existing?.paidAmount ?? 0) * 100) / 100
+
+  if (paidSoFar > 0.01 && grandTotal + 0.01 < paidSoFar) return data
+
+  const remaining = Math.round(Math.max(0, grandTotal - paidSoFar) * 100) / 100
+  // Save Pending with nothing left to collect → treat as settled.
+  const wantPending = asPending && remaining > 0.01
+
+  const sharedFields = {
+    customerName: name,
+    customerPhone: input.customerPhone?.trim() || undefined,
+    customerAddress: input.customerAddress?.trim() || undefined,
+    billLines: lines,
+    discountAmount: input.discountAmount > 0 ? input.discountAmount : undefined,
+    gstPercent: input.gstPercent > 0 ? input.gstPercent : undefined,
+    cgstAmount: input.cgstAmount > 0 ? input.cgstAmount : undefined,
+    sgstAmount: input.sgstAmount > 0 ? input.sgstAmount : undefined,
+    utilityBillNo: billNo,
+    source: 'utilities' as const,
+    utilityDocKind: 'created' as const,
+    payType: 'cash' as const,
+    pendingPayType: undefined,
+    creditAmount: undefined,
+    chequeAmount: undefined,
+    changeAmount: 0,
+    parentSplitId: undefined,
+    updatedAt: now,
+  }
+
+  const billStatus = wantPending ? ('pending' as const) : ('paid' as const)
+  const billAmount = wantPending ? remaining : grandTotal
+
+  // Drop any legacy pending_balance child — one row is the source of truth now.
+  const legacyPending = created ? findUtilityPendingChild(created, next.sales) : undefined
+  if (legacyPending) {
+    next = {
+      ...next,
+      sales: next.sales.filter((row) => row.id !== legacyPending.id),
+    }
+  }
+
+  // —— New bill ——
+  if (!created && !existing) {
+    const sale = applyStoredCustomerReminderToSale(next, {
+      id: crypto.randomUUID(),
+      ...sharedFields,
+      status: billStatus,
+      billAmount,
+      originalBillAmount: grandTotal,
+      paidAmount: paidSoFar,
+      createdAt: now,
+    })
+    next = { ...next, sales: [sale, ...next.sales] }
+    saveData(next, { cloudImmediate: true })
+    return next
+  }
+
+  const createdId = created?.id ?? existing!.id
+  next = {
+    ...next,
+    sales: next.sales.map((row) =>
+      row.id === createdId
+        ? {
+            ...row,
+            ...sharedFields,
+            status: billStatus,
+            billAmount,
+            originalBillAmount: grandTotal,
+            paidAmount: paidSoFar,
+          }
+        : row,
+    ),
+  }
+  saveData(next, { cloudImmediate: true })
+  return next
+}
+
+/** Trash + remove one sale id without cascading to parent/children. */
+export function deleteSaleSingle(data: AppData, id: string): AppData {
+  const sale = data.sales.find((row) => row.id === id)
+  if (!sale) return data
+
+  const name = getSaleCustomerName(sale, data.sales) || 'Bill'
+  const label =
+    sale.source === 'utilities' &&
+    (sale.utilityDocKind === 'pending_balance' ||
+      (sale.status === 'pending' && Boolean(sale.parentSplitId)))
+      ? `Pending · ${name} · Counter`
+      : sale.source === 'utilities' && sale.utilityDocKind === 'created'
+        ? `Bill created · ${sale.utilityBillNo != null ? `#${sale.utilityBillNo} · ` : ''}${name}`.trim()
+        : name
+
+  let trashed = pushTrash(data, {
+    id: sale.id,
+    kind: 'sale',
+    deletedAt: new Date().toISOString(),
+    label,
+    amount: sale.originalBillAmount ?? sale.billAmount,
+    snapshot: sale,
+  })
+
+  // Detach pending children if removing the created document.
+  let sales = trashed.sales.map((row) =>
+    row.parentSplitId === id ? { ...row, parentSplitId: undefined } : row,
+  )
+  sales = sales.filter((row) => row.id !== id)
+
+  const next = removeCustomerAdvanceAppliedForSales({ ...trashed, sales }, new Set([id]))
+  saveData(next, { cloudImmediate: true })
+  return next
+}
+
+/**
+ * Remove only the pending-balance entry for a Utilities bill.
+ * The permanent created bill document is left intact.
+ */
+export function deleteUtilityPendingBalance(data: AppData, pendingId: string): AppData {
+  const sale = data.sales.find((row) => row.id === pendingId)
+  if (!sale || sale.source !== 'utilities') return data
+
+  if (sale.utilityDocKind === 'pending_balance' || sale.parentSplitId) {
+    return deleteSaleSingle(data, pendingId)
+  }
+
+  if (sale.status === 'pending' && !sale.utilityDocKind) {
+    const next = {
+      ...data,
+      sales: data.sales.map((row) =>
+        row.id === pendingId
+          ? {
+              ...row,
+              utilityDocKind: 'created' as const,
+              status: 'paid' as const,
+              paidAmount: row.paidAmount ?? 0,
+              updatedAt: new Date().toISOString(),
+            }
+          : row,
+      ),
+    }
+    saveData(next, { cloudImmediate: true })
+    return next
+  }
+
+  return data
+}
+
+/** Remove the created bill document only — open pending rows stay in the pending list. */
+export function deleteUtilityCreatedBill(data: AppData, createdId: string): AppData {
+  const sale = data.sales.find((row) => row.id === createdId)
+  if (!sale || sale.source !== 'utilities') return data
+  const created = resolveUtilityCreatedBill(sale, data.sales)
+  return deleteSaleSingle(data, created.id)
+}
+
 function applyCustomerAdvanceLedgerForSale(data: AppData, sale: Sale): AppData {
   const appliedTarget = sale.customerAdvanceApplied ?? 0
   if (appliedTarget <= 0 || !sale.customerName?.trim()) return data
@@ -1931,6 +2348,7 @@ export function recordCustomerAdvance(
     note?: string
     /** When true, count this advance toward Sales immediately. */
     countInSalesOnReceive?: boolean
+    staffId?: string
     /** @deprecated Prefer countInSalesOnReceive; apply-at-create removed from UI. */
     applyToSaleId?: string
   },
@@ -1954,6 +2372,7 @@ export function recordCustomerAdvance(
     bankAmount,
     note: input.note?.trim() || undefined,
     countInSalesOnReceive,
+    staffId: input.staffId?.trim() || undefined,
   })
   const applyToSaleId = input.applyToSaleId?.trim()
   if (applyToSaleId) {
@@ -1971,12 +2390,16 @@ export function creditCustomerAdvanceFromReturn(
     amount: number
     returnEntryId?: string
     note?: string
+    returnEntries?: SaleReturnEntry[]
+    staffId?: string
   },
 ): AppData {
   const name = input.customerName.trim()
   const amount = Math.round(input.amount * 100) / 100
   if (!name || amount <= 0) return data
   const now = new Date().toISOString()
+  const returnEntries =
+    input.returnEntries && input.returnEntries.length > 0 ? input.returnEntries : undefined
   const next = appendCustomerAdvanceEntry(data, {
     customerName: name,
     at: now,
@@ -1984,7 +2407,44 @@ export function creditCustomerAdvanceFromReturn(
     amount,
     returnEntryId: input.returnEntryId,
     note: input.note?.trim() || undefined,
+    returnEntries,
+    staffId: input.staffId?.trim() || undefined,
   })
+  saveData(next)
+  return next
+}
+
+/** Update item lines on an existing return→advance ledger entry. */
+export function replaceAdvanceReturnEntries(
+  data: AppData,
+  advanceId: string,
+  nextReturns: SaleReturnEntry[],
+): AppData {
+  const advances = data.customerAdvances ?? []
+  const entry = advances.find((row) => row.id === advanceId)
+  if (!entry || entry.kind !== 'from_return') return data
+
+  const returns = nextReturns.filter((row) => row.amount > 0 && row.itemName.trim())
+  if (returns.length === 0) return data
+
+  const amount =
+    Math.round(returns.reduce((sum, row) => sum + Math.max(0, row.amount), 0) * 100) / 100
+  if (!(amount > 0)) return data
+
+  const next = {
+    ...data,
+    customerAdvances: advances.map((row) =>
+      row.id !== advanceId
+        ? row
+        : {
+            ...row,
+            amount,
+            returnEntryId: returns[0]?.id ?? row.returnEntryId,
+            note: returns.map((line) => line.itemName).filter(Boolean).join(', '),
+            returnEntries: returns,
+          },
+    ),
+  }
   saveData(next)
   return next
 }
@@ -2469,7 +2929,15 @@ export function deleteSale(
     if (!sale || idsToRemove.has(saleId)) return
     idsToRemove.add(saleId)
     for (const child of data.sales) {
-      if (child.parentSplitId === saleId) addSaleTree(child.id)
+      if (child.parentSplitId !== saleId) continue
+      // Utilities Counter pending is independent of the created bill document.
+      if (
+        child.source === 'utilities' &&
+        (child.utilityDocKind === 'pending_balance' || child.status === 'pending')
+      ) {
+        continue
+      }
+      addSaleTree(child.id)
     }
   }
 
@@ -2484,6 +2952,13 @@ export function deleteSale(
     const sale = data.sales.find((s) => s.id === saleId)
     const parentId = sale?.parentSplitId
     if (!parentId || data.sales.some((s) => s.id === parentId)) continue
+    // Do not auto-remove Utilities pending when its created parent was already deleted.
+    if (
+      sale?.source === 'utilities' &&
+      (sale.utilityDocKind === 'pending_balance' || sale.status === 'pending')
+    ) {
+      continue
+    }
     for (const sibling of data.sales) {
       if (sibling.parentSplitId === parentId) addSaleTree(sibling.id)
     }
@@ -2499,15 +2974,30 @@ export function deleteSale(
       id: sale.id,
       kind: 'sale',
       deletedAt: new Date().toISOString(),
-      label: getSaleCustomerName(sale, data.sales) || 'Bill',
+      label:
+        sale.source === 'utilities' &&
+        (sale.utilityDocKind === 'pending_balance' ||
+          (sale.status === 'pending' && Boolean(sale.parentSplitId)))
+          ? `Pending · ${getSaleCustomerName(sale, data.sales) || 'Bill'} · Counter`
+          : sale.source === 'utilities' && sale.utilityDocKind === 'created'
+            ? `Bill created · ${sale.utilityBillNo != null ? `#${sale.utilityBillNo} · ` : ''}${getSaleCustomerName(sale, data.sales) || 'Bill'}`.trim()
+            : getSaleCustomerName(sale, data.sales) || 'Bill',
       amount: sale.originalBillAmount ?? sale.billAmount,
       snapshot: sale,
       relatedSaleIds: relatedSaleIds?.length ? relatedSaleIds : undefined,
     })
   }
 
+  // Detach Utilities pending rows when their created parent is removed (pending stays collectable).
+  let sales = data.sales.map((row) =>
+    row.parentSplitId && idsToRemove.has(row.parentSplitId) && !idsToRemove.has(row.id)
+      ? { ...row, parentSplitId: undefined }
+      : row,
+  )
+  sales = sales.filter((s) => !idsToRemove.has(s.id))
+
   const next = removeCustomerAdvanceAppliedForSales(
-    { ...trashed, sales: data.sales.filter((s) => !idsToRemove.has(s.id)) },
+    { ...trashed, sales },
     idsToRemove,
   )
   saveData(next, { cloudImmediate: true })
@@ -2668,7 +3158,13 @@ export function linkExistingExpensesToStaff(
 
 export function addStaffMember(
   data: AppData,
-  input: { name: string; monthlySalary: number; linkExisting?: boolean; commissionPercent?: number },
+  input: {
+    name: string
+    monthlySalary: number
+    linkExisting?: boolean
+    commissionPercent?: number
+    isSalesStaff?: boolean
+  },
 ): AppData {
   const name = input.name.trim()
   if (!name) return data
@@ -2684,6 +3180,7 @@ export function addStaffMember(
     monthlySalary: Math.max(0, input.monthlySalary),
     commissionPercent,
     active: true,
+    isSalesStaff: input.isSalesStaff === true ? true : undefined,
     createdAt: new Date().toISOString(),
   }
   let next: AppData = { ...data, staff: [member, ...(data.staff ?? [])] }
@@ -2703,6 +3200,7 @@ export function updateStaffMember(
     salaryDaysPerMonth?: number
     commissionPercent?: number
     active?: boolean
+    isSalesStaff?: boolean
   },
 ): AppData {
   const current = (data.staff ?? []).find((member) => member.id === id)
@@ -2726,6 +3224,14 @@ export function updateStaffMember(
       : updates.active === false
         ? current.inactiveAt ?? new Date().toISOString()
         : current.inactiveAt
+  const nextIsSalesStaff =
+    updates.isSalesStaff !== undefined
+      ? updates.isSalesStaff
+        ? true
+        : undefined
+      : current.isSalesStaff
+        ? true
+        : undefined
   const nextStaff = (data.staff ?? []).map((member) =>
     member.id === id
       ? {
@@ -2736,6 +3242,7 @@ export function updateStaffMember(
           commissionPercent: nextCommission,
           active: nextActive,
           inactiveAt: nextActive ? undefined : nextInactiveAt,
+          isSalesStaff: nextIsSalesStaff,
         }
       : member,
   )
@@ -3175,6 +3682,46 @@ export function updateSaleCustomerName(
   return next
 }
 
+export function updateSaleStaffId(
+  data: AppData,
+  id: string,
+  staffId: string | null,
+  relatedSaleIds?: string[],
+): AppData {
+  const nextStaffId = staffId?.trim() || undefined
+  const targets = new Set<string>()
+
+  if (data.sales.some((sale) => sale.id === id)) {
+    for (const saleId of collectSplitNameTargets(data, id)) targets.add(saleId)
+  }
+
+  if (relatedSaleIds) {
+    for (const saleId of relatedSaleIds) {
+      if (data.sales.some((sale) => sale.id === saleId)) {
+        for (const relatedId of collectSplitNameTargets(data, saleId)) {
+          targets.add(relatedId)
+        }
+      }
+    }
+  }
+
+  if (targets.size === 0) return data
+
+  const next = {
+    ...data,
+    sales: data.sales.map((sale) =>
+      targets.has(sale.id)
+        ? {
+            ...sale,
+            staffId: nextStaffId,
+          }
+        : sale,
+    ),
+  }
+  saveData(next)
+  return next
+}
+
 export function updatePendingBill(
   data: AppData,
   id: string,
@@ -3195,6 +3742,7 @@ export function updatePendingBill(
     pendingBalanceReclassifiedFrom?: PayType
     pendingBalanceTransfers?: PendingBalanceTransfer[]
     returns?: SaleReturnEntry[]
+    staffId?: string
   },
 ): AppData {
   const next = {
@@ -3220,6 +3768,7 @@ export function updatePendingBill(
             ? updates.originalBillAmount
             : s.originalBillAmount,
         customerName: updates.customerName ?? s.customerName,
+        staffId: updates.staffId !== undefined ? updates.staffId || undefined : s.staffId,
         payType: updates.payType ?? s.payType,
         pendingPayType:
           'pendingPayType' in updates

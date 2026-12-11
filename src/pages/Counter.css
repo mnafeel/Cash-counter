@@ -191,11 +191,45 @@
   cursor: pointer;
 }
 
-.counter-actions-inline {
+.counter-salesman-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 3px 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.counter-salesman-row .counter-salesman-label {
+  flex-shrink: 0;
+  font-size: 0.48rem;
+  font-weight: 700;
+  color: var(--cream-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.counter-salesman-row .salesman-picker,
+.counter-salesman-row .salesman-picker--counter {
+  flex: 1 1 72px;
+  min-width: 56px;
+  width: auto;
+}
+
+.counter-salesman-row .salesman-picker-btn {
+  min-height: 0;
+  height: auto;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.25;
+  border-radius: 4px;
+  background: var(--brown-dark);
 }
 
 .counter-actions-inline__btn {
@@ -210,6 +244,8 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
+  flex-shrink: 0;
+  align-self: center;
 }
 
 .counter-actions-inline__btn:disabled {
@@ -490,6 +526,18 @@
 
 .counter-pay .pay-type-chip-label {
   font-size: clamp(0.52rem, calc(var(--counter-height, 560px) * 0.013), 0.62rem);
+}
+
+.counter-party-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.counter-party-stack .counter-customer {
+  width: 100%;
 }
 
 .counter-customer {

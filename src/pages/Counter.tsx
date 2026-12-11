@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AmountDisplay from '../components/AmountDisplay'
 import NumberKeyboard from '../components/NumberKeyboard'
@@ -7,6 +15,7 @@ import PendingBillsPanel from '../components/PendingBillsPanel'
 import CounterCustomerNameField, {
   type CounterCustomerNameFieldHandle,
 } from '../components/CounterCustomerNameField'
+import SalesmanPicker from '../components/SalesmanPicker'
 import RoundTypeChips from '../components/RoundTypeChips'
 import SaleReturnModal from '../components/SaleReturnModal'
 import AdvanceRecordPanel from '../components/AdvanceRecordPanel'
@@ -16,6 +25,7 @@ import { useCashActions } from '../context/CashContext'
 import { useCashSnapshot } from '../hooks/useCashSnapshot'
 import type { Sale, SalePaymentEvent, SaleReturnEntry } from '../types'
 import { formatDate, formatMoney, formatSaleCreatedUpdatedLabel, parseAmount } from '../utils/format'
+import { formatReturnSourceBillNumber } from '../utils/returnBillNumbers'
 import { isReminderDue } from '../utils/billReminders'
 import {
   getEffectiveSaleReminderAt,
@@ -31,6 +41,7 @@ import {
 } from '../utils/customerAdvance'
 import { buildChequeCustomerSummaries } from '../utils/chequeLedger'
 import { getSaleCustomerName } from '../utils/saleCustomerName'
+import { listAssignableSalesStaff, resolveSaleStaffId } from '../utils/salesman'
 import { saleCollectedAmount, salePendingCreditPaidBreakdown } from '../utils/salePayment'
 import {
   isChequePendingSale,
@@ -266,6 +277,12 @@ function splitPendingSiblingHint(bill: Sale, sales: Sale[]): string | null {
 }
 
 function isCreditPendingBill(bill: Sale): boolean {
+  // Utilities estimate bills belong in the main Pending list (name + total).
+  // Permanent "created" documents are never collectable pending rows.
+  if (bill.source === 'utilities') {
+    if (bill.utilityDocKind === 'created') return false
+    return false
+  }
   return getPendingBillPayType(bill) === 'credit'
 }
 
@@ -285,6 +302,7 @@ function Counter({ active }: { active: boolean }) {
   const {
     recordSale: recordSaleAction,
     updatePendingSale: updatePendingSaleAction,
+    updateSaleStaffId,
     collectPendingSale,
     collectCreditPayment,
     collectChequePayment,
@@ -356,6 +374,7 @@ function Counter({ active }: { active: boolean }) {
   const [pendingSectionFocus, setPendingSectionFocus] = useState(false)
   const [highlightedPendingIndex, setHighlightedPendingIndex] = useState<number | null>(null)
   const customerNameFieldRef = useRef<CounterCustomerNameFieldHandle>(null)
+  const [salesmanStaffId, setSalesmanStaffId] = useState('')
   const creditExitTimerRef = useRef<number | null>(null)
   const pendingPanelRef = useRef<HTMLElement>(null)
   const wasActiveRef = useRef(false)
@@ -535,13 +554,44 @@ function Counter({ active }: { active: boolean }) {
     [creditPendingBills, tabSales],
   )
 
-  const billPendingBills = useMemo(
-    () =>
-      tabPendingBills.filter(
-        (bill) => !isChequePendingBill(bill) && !isCreditPendingBill(bill),
-      ),
-    [tabPendingBills],
-  )
+  const billPendingBills = useMemo(() => {
+    const nonUtility = tabPendingBills.filter(
+      (bill) =>
+        !isChequePendingBill(bill) &&
+        !isCreditPendingBill(bill) &&
+        bill.source !== 'utilities',
+    )
+
+    // Utilities Save Pending → status pending on the bill itself (shows here).
+    // Settled utilities are status paid and never listed.
+    const utilityPending = data.sales
+      .filter(
+        (bill) =>
+          bill.source === 'utilities' &&
+          bill.status === 'pending' &&
+          (bill.utilityDocKind === 'created' ||
+            bill.utilityDocKind === 'pending_balance' ||
+            !bill.utilityDocKind),
+      )
+      .map((bill) => {
+        if (bill.utilityBillNo != null) return bill
+        const parent = bill.parentSplitId
+          ? data.sales.find((row) => row.id === bill.parentSplitId)
+          : undefined
+        return parent?.utilityBillNo != null
+          ? { ...bill, utilityBillNo: parent.utilityBillNo }
+          : bill
+      })
+      .slice()
+      .sort((a, b) => {
+        const an = a.utilityBillNo ?? Number.MAX_SAFE_INTEGER
+        const bn = b.utilityBillNo ?? Number.MAX_SAFE_INTEGER
+        if (an !== bn) return an - bn
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      })
+
+    return [...utilityPending, ...nonUtility]
+  }, [tabPendingBills, data.sales])
 
   const loadedPendingBill = useMemo(
     () => resolveLoadedPendingBill(tabSales, loadedPendingId),
@@ -614,19 +664,63 @@ function Counter({ active }: { active: boolean }) {
     [effectiveCollectingChequeId, payType, chequeSplitStr, loadedPendingBill],
   )
 
+  // Full ledger rebuild is expensive — only when credit/cheque panels or collect sessions need it.
+  // Do NOT tie this to customer-name focus/typing or name suggestions freeze for seconds after save.
   const needsCustomerLedger =
     creditListOpen ||
     chequeListOpen ||
     showCreditSession ||
-    showChequeSession ||
-    nameSectionFocus ||
-    customerNameLedgerKey.trim().length > 0
+    showChequeSession
   const customerSummaries = useMemo(
     () => (needsCustomerLedger ? buildCustomerSummaries(tabData) : []),
     [tabData, needsCustomerLedger],
   )
 
+  const [deferredPendingByName, setDeferredPendingByName] = useState(
+    () => new Map<string, number>(),
+  )
+  const [deferredChequePendingByName, setDeferredChequePendingByName] = useState(
+    () => new Map<string, number>(),
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    let idleId = 0
+    let timerId = 0
+    const run = () => {
+      if (cancelled) return
+      const creditMap = new Map<string, number>()
+      const chequeMap = new Map<string, number>()
+      for (const summary of buildCustomerSummaries(tabData)) {
+        if (summary.totalCreditPending > 0.01) {
+          creditMap.set(normalizeCustomerAdvanceKey(summary.name), summary.totalCreditPending)
+        }
+      }
+      for (const summary of buildChequeCustomerSummaries(tabData)) {
+        if (summary.totalChequePending > 0.01) {
+          chequeMap.set(normalizeCustomerAdvanceKey(summary.name), summary.totalChequePending)
+        }
+      }
+      if (cancelled) return
+      startTransition(() => {
+        setDeferredPendingByName(creditMap)
+        setDeferredChequePendingByName(chequeMap)
+      })
+    }
+    if (typeof requestIdleCallback === 'function') {
+      idleId = requestIdleCallback(run, { timeout: 1200 })
+    } else {
+      timerId = window.setTimeout(run, 0)
+    }
+    return () => {
+      cancelled = true
+      if (idleId && typeof cancelIdleCallback === 'function') cancelIdleCallback(idleId)
+      if (timerId) window.clearTimeout(timerId)
+    }
+  }, [tabData])
+
   const customerPendingByName = useMemo(() => {
+    if (!needsCustomerLedger) return deferredPendingByName
     const map = new Map<string, number>()
     for (const summary of customerSummaries) {
       if (summary.totalCreditPending > 0.01) {
@@ -634,18 +728,18 @@ function Counter({ active }: { active: boolean }) {
       }
     }
     return map
-  }, [customerSummaries])
+  }, [needsCustomerLedger, customerSummaries, deferredPendingByName])
 
   const customerChequePendingByName = useMemo(() => {
+    if (!needsCustomerLedger) return deferredChequePendingByName
     const map = new Map<string, number>()
-    if (!needsCustomerLedger) return map
     for (const summary of buildChequeCustomerSummaries(tabData)) {
       if (summary.totalChequePending > 0.01) {
         map.set(normalizeCustomerAdvanceKey(summary.name), summary.totalChequePending)
       }
     }
     return map
-  }, [tabData, needsCustomerLedger])
+  }, [needsCustomerLedger, tabData, deferredChequePendingByName])
 
   const creditCollectPayTypes = useMemo(
     (): PayType[] => (collectingCreditId ? CREDIT_COLLECT_PAY_TYPES : COUNTER_PAY_TYPES),
@@ -743,9 +837,12 @@ function Counter({ active }: { active: boolean }) {
     activeReturnTotal,
   ])
 
+  const salesStaff = useMemo(() => listAssignableSalesStaff(data), [data])
+
   function recordSale(sale: Parameters<typeof recordSaleAction>[0]) {
     recordSaleAction({
       ...sale,
+      staffId: sale.staffId || salesmanStaffId || undefined,
       ...(pendingReturnMeta ? { originalBillAmount: pendingReturnMeta.gross } : {}),
       ...(pendingReturnMeta?.returns?.length ? { returns: pendingReturnMeta.returns } : {}),
     })
@@ -757,6 +854,7 @@ function Counter({ active }: { active: boolean }) {
   ) {
     updatePendingSaleAction(id, {
       ...sale,
+      staffId: sale.staffId || salesmanStaffId,
       ...(pendingReturnMeta ? { originalBillAmount: pendingReturnMeta.gross } : {}),
       ...(pendingReturnMeta?.returns?.length ? { returns: pendingReturnMeta.returns } : {}),
     })
@@ -2654,6 +2752,7 @@ function Counter({ active }: { active: boolean }) {
     setPayType('cash')
     customerNameFieldRef.current?.setValue('')
     setCustomerNameLedgerKey('')
+    setSalesmanStaffId('')
     setUseCustomerAdvance(true)
     setSavedAction(null)
     setLoadedPendingId(null)
@@ -2684,6 +2783,7 @@ function Counter({ active }: { active: boolean }) {
     setPaymentStep(false)
     setPayType('cash')
     customerNameFieldRef.current?.setValue('')
+    setSalesmanStaffId('')
     setActiveField('bill')
     setSavedAction(null)
     setLoadedPendingId(null)
@@ -2715,6 +2815,7 @@ function Counter({ active }: { active: boolean }) {
       setPaymentStep(false)
       setPayType('cash')
       customerNameFieldRef.current?.setValue('')
+      setSalesmanStaffId('')
       setActiveField('bill')
       setLoadedPendingId(null)
       setCollectingCreditId(null)
@@ -3081,6 +3182,7 @@ function Counter({ active }: { active: boolean }) {
     setPaidStr('')
     setRoundOffAmount(null)
     customerNameFieldRef.current?.setValue(getSaleCustomerName(bill, data.sales) ?? '')
+    setSalesmanStaffId(resolveSaleStaffId(bill, data.sales) ?? '')
     setPayType(type)
     setPaymentStep(true)
     setSavedAction(null)
@@ -3269,6 +3371,7 @@ function Counter({ active }: { active: boolean }) {
     setOriginalBillHint(null)
     setLoadedPendingId(bill.id)
     customerNameFieldRef.current?.setValue(getSaleCustomerName(bill, data.sales) ?? '')
+    setSalesmanStaffId(resolveSaleStaffId(bill, data.sales) ?? '')
     setPaymentStep(true)
     setSavedAction(null)
     setGiveStr('')
@@ -4623,6 +4726,8 @@ function Counter({ active }: { active: boolean }) {
         amount: total,
         returnEntryId: returns[0]?.id,
         note: returns.map((row) => row.itemName).filter(Boolean).join(', '),
+        returnEntries: returns,
+        staffId: salesmanStaffId || undefined,
       })
       returnCreditAdvanceSessionRef.current = false
       returnSessionCustomerRef.current = ''
@@ -4643,6 +4748,7 @@ function Counter({ active }: { active: boolean }) {
       setDraftReturns([])
       customerNameFieldRef.current?.setValue('')
       setCustomerNameLedgerKey('')
+      setSalesmanStaffId('')
       setUseCustomerAdvance(true)
       setNameSectionFocus(false)
       clearPendingSection()
@@ -5643,90 +5749,100 @@ function Counter({ active }: { active: boolean }) {
             </div>
           )}
 
-          <CounterCustomerNameField
-            ref={customerNameFieldRef}
-            customerNameSuggestions={customerNameSuggestions}
-            customerPendingByName={customerPendingByName}
-            customerChequePendingByName={customerChequePendingByName}
-            sessionCreditAmount={
-              (collectingCreditId || effectiveCollectingCreditId) && creditCollectDueAmount > 0
-                ? creditCollectDueAmount
-                : null
-            }
-            sessionChequeAmount={
-              activeChequeCollectId && chequeCollectDueAmount > 0
-                ? chequeCollectDueAmount
-                : null
-            }
-            onNameChange={setCustomerNameLedgerKey}
-            onFocusSection={clearPendingSection}
-            onFocusChange={setNameSectionFocus}
-            customerAdvanceBalance={customerAdvanceDisplayed}
-            customerAdvanceLedgerKey={customerNameLedgerKey}
-            customerAdvanceByName={customerAdvanceByName}
-          />
+          <div className="counter-party-stack">
+            <CounterCustomerNameField
+              ref={customerNameFieldRef}
+              customerNameSuggestions={customerNameSuggestions}
+              customerPendingByName={customerPendingByName}
+              customerChequePendingByName={customerChequePendingByName}
+              sessionCreditAmount={
+                (collectingCreditId || effectiveCollectingCreditId) && creditCollectDueAmount > 0
+                  ? creditCollectDueAmount
+                  : null
+              }
+              sessionChequeAmount={
+                activeChequeCollectId && chequeCollectDueAmount > 0
+                  ? chequeCollectDueAmount
+                  : null
+              }
+              onNameChange={setCustomerNameLedgerKey}
+              onFocusSection={clearPendingSection}
+              onFocusChange={setNameSectionFocus}
+              customerAdvanceBalance={customerAdvanceDisplayed}
+              customerAdvanceLedgerKey={customerNameLedgerKey}
+              customerAdvanceByName={customerAdvanceByName}
+            />
 
-          {customerAdvanceAvailable > 0 &&
-          !balanceOnlyMode &&
-          !collectingCreditId &&
-          !effectiveCollectingCreditId &&
-          !collectingChequeId &&
-          !effectiveCollectingChequeId ? (
-            <div className="counter-advance-strip">
-              <button
-                type="button"
-                className={`counter-advance-strip__btn ${useCustomerAdvance ? 'counter-advance-strip__btn--on' : ''}`}
-                aria-pressed={useCustomerAdvance}
-                onClick={() => setUseCustomerAdvance((on) => !on)}
-              >
-                {useCustomerAdvance ? 'Unapply' : 'Apply'}
-              </button>
-              {useCustomerAdvance ? (
-                <span className="counter-advance-strip__status" aria-label="Advance applied">
-                  Applied
+            {customerAdvanceAvailable > 0 &&
+            !balanceOnlyMode &&
+            !collectingCreditId &&
+            !effectiveCollectingCreditId &&
+            !collectingChequeId &&
+            !effectiveCollectingChequeId ? (
+              <div className="counter-advance-strip">
+                <button
+                  type="button"
+                  className={`counter-advance-strip__btn ${useCustomerAdvance ? 'counter-advance-strip__btn--on' : ''}`}
+                  aria-pressed={useCustomerAdvance}
+                  onClick={() => setUseCustomerAdvance((on) => !on)}
+                >
+                  {useCustomerAdvance ? 'Unapply' : 'Apply'}
+                </button>
+                {useCustomerAdvance ? (
+                  <span className="counter-advance-strip__status" aria-label="Advance applied">
+                    Applied
+                  </span>
+                ) : null}
+                <span className="counter-advance-strip__balance">
+                  {formatMoney(customerAdvanceAvailable)}
+                  {useCustomerAdvance && advanceApplyAmount > 0
+                    ? ` · −${formatMoney(advanceApplyAmount)}`
+                    : ''}
+                  {useCustomerAdvance && advanceApplyAmount > 0.01
+                    ? advanceSalesOnThisBill > 0.01
+                      ? ` · in bill sale ${formatMoney(advanceSalesOnThisBill)}`
+                      : advanceReturnOnThisBill > 0.01
+                        ? ` · Advance is applied (return · not in Sales)`
+                        : ' · balance only (already in Sales)'
+                    : ''}
                 </span>
-              ) : null}
-              <span className="counter-advance-strip__balance">
-                {formatMoney(customerAdvanceAvailable)}
-                {useCustomerAdvance && advanceApplyAmount > 0
-                  ? ` · −${formatMoney(advanceApplyAmount)}`
-                  : ''}
-                {useCustomerAdvance && advanceApplyAmount > 0.01
-                  ? advanceSalesOnThisBill > 0.01
-                    ? ` · in bill sale ${formatMoney(advanceSalesOnThisBill)}`
-                    : advanceReturnOnThisBill > 0.01
-                      ? ` · Advance is applied (return · not in Sales)`
-                      : ' · balance only (already in Sales)'
-                  : ''}
-              </span>
+                <button
+                  type="button"
+                  className="counter-advance-strip__link"
+                  onClick={openAdvanceCreateModal}
+                >
+                  + Add
+                </button>
+              </div>
+            ) : null}
+
+            <div className="counter-salesman-row">
+              <span className="counter-salesman-label">Salesman</span>
+              <SalesmanPicker
+                alwaysShow
+                staff={salesStaff}
+                value={salesmanStaffId || undefined}
+                onChange={(staffId) => setSalesmanStaffId(staffId ?? '')}
+                emptyLabel="Add"
+              />
               <button
                 type="button"
-                className="counter-advance-strip__link"
-                onClick={openAdvanceCreateModal}
+                className="counter-actions-inline__btn"
+                onClick={() => openReturnModal()}
+                disabled={!canOpenReturn || savedAction !== null}
+                title="Sale return"
               >
-                + Add
+                Return
+              </button>
+              <button
+                type="button"
+                className="counter-actions-inline__btn"
+                onClick={openAdvanceCreateModal}
+                title="Record customer advance"
+              >
+                Advance
               </button>
             </div>
-          ) : null}
-
-          <div className="counter-actions-inline">
-            <button
-              type="button"
-              className="counter-actions-inline__btn"
-              onClick={() => openReturnModal()}
-              disabled={!canOpenReturn || savedAction !== null}
-              title="Sale return"
-            >
-              Return
-            </button>
-            <button
-              type="button"
-              className="counter-actions-inline__btn"
-              onClick={openAdvanceCreateModal}
-              title="Record customer advance"
-            >
-              Advance
-            </button>
           </div>
 
           <div className="counter-pay">
@@ -6126,6 +6242,28 @@ function Counter({ active }: { active: boolean }) {
             ? getSaleCustomerName(loadedPendingBill, data.sales)
             : undefined)
         }
+        estimateName={
+          returnSessionCustomerRef.current ||
+          getCustomerName() ||
+          (loadedPendingBill
+            ? getSaleCustomerName(loadedPendingBill, data.sales)
+            : undefined)
+        }
+        billNumber={
+          (collectingCreditBill ?? loadedPendingBill)
+            ? formatReturnSourceBillNumber(collectingCreditBill ?? loadedPendingBill!)
+            : undefined
+        }
+        returnNumberScope={
+          (collectingCreditBill ?? loadedPendingBill)?.id ||
+          `advance:${(
+            returnSessionCustomerRef.current ||
+            getCustomerName() ||
+            'walk-in'
+          )
+            .trim()
+            .toLowerCase()}`
+        }
         originalBill={
           returnCreditAdvanceSessionRef.current || returnCreditsToAdvance
             ? 0
@@ -6167,6 +6305,8 @@ function Counter({ active }: { active: boolean }) {
             : Math.max(0, typedBillAmount),
         )}
         onChangeReturns={handleReturnChange}
+        staffId={salesmanStaffId || undefined}
+        onStaffIdChange={(staffId) => setSalesmanStaffId(staffId ?? '')}
       />
 
       {showAdvanceCreateModal ? (
@@ -6187,6 +6327,8 @@ function Counter({ active }: { active: boolean }) {
               formOnly
               numpadRoutePrefix="/counter"
               defaultCustomerName={customerNameLedgerKey}
+              staffId={salesmanStaffId || undefined}
+              onStaffIdChange={(staffId) => setSalesmanStaffId(staffId ?? '')}
               preferredSaleId={
                 collectingCreditId ??
                 effectiveCollectingCreditId ??

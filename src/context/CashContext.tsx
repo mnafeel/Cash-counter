@@ -11,12 +11,14 @@ import {
 import type {
   AppData,
   AppTheme,
+  BillingProductUnit,
   ExpenseKind,
   ExpensePayType,
   LoanPaySource,
   PayType,
   ReminderAlertSettings,
   Sale,
+  SaleBillLine,
   SalePaymentEvent,
   SaleReturnEntry,
   SaleStatus,
@@ -101,11 +103,19 @@ import {
   updatePendingBill,
   updateSaleBill,
   updateSaleCustomerName,
+  updateSaleStaffId,
   applySaleReturn,
   cancelSaleReturn,
   replaceSaleReturns,
   creditCustomerAdvanceFromReturn,
+  replaceAdvanceReturnEntries,
   recordCustomerAdvance,
+  upsertBillingProduct,
+  removeBillingProduct,
+  upsertCustomerProfile,
+  saveUtilityPendingBill,
+  deleteUtilityPendingBalance,
+  deleteUtilityCreatedBill,
   unapplyCustomerAdvanceFromSale,
   refundCustomerAdvance,
   deleteCustomerAdvanceEntry,
@@ -196,6 +206,7 @@ interface CashContextValue {
       pendingBalanceReclassifiedAt?: string
       pendingBalanceReclassifiedFrom?: PayType
       returns?: SaleReturnEntry[]
+      staffId?: string
     },
   ) => void
   collectPendingSale: (
@@ -237,6 +248,32 @@ interface CashContextValue {
     },
   ) => void
   replaceSaleReturns: (saleId: string, returns: SaleReturnEntry[]) => void
+  replaceAdvanceReturnEntries: (advanceId: string, returns: SaleReturnEntry[]) => void
+  upsertBillingProduct: (input: {
+    id?: string
+    alias: string
+    name: string
+    unit: BillingProductUnit
+    defaultRate?: number
+  }) => void
+  removeBillingProduct: (productId: string) => void
+  upsertCustomerProfile: (input: { name: string; phone?: string; address?: string }) => void
+  saveUtilityPendingBill: (input: {
+    id?: string
+    customerName: string
+    customerPhone?: string
+    customerAddress?: string
+    billLines: SaleBillLine[]
+    discountAmount: number
+    gstPercent: number
+    cgstAmount: number
+    sgstAmount: number
+    grandTotal: number
+    utilityBillNo?: number
+    asPending?: boolean
+  }) => { id: string; utilityBillNo?: number } | null
+  deleteUtilityPendingBalance: (pendingId: string) => void
+  deleteUtilityCreatedBill: (createdId: string) => void
   cancelSaleReturn: (saleId: string, returnId: string) => void
   recordCustomerAdvance: (input: {
     customerName: string
@@ -244,6 +281,7 @@ interface CashContextValue {
     payType: 'cash' | 'bank'
     note?: string
     countInSalesOnReceive?: boolean
+    staffId?: string
     applyToSaleId?: string
   }) => boolean
   unapplyCustomerAdvanceFromSale: (appliedEntryId: string) => boolean
@@ -253,6 +291,8 @@ interface CashContextValue {
     amount: number
     returnEntryId?: string
     note?: string
+    returnEntries?: SaleReturnEntry[]
+    staffId?: string
   }) => boolean
   refundCustomerAdvance: (input: {
     customerName: string
@@ -337,6 +377,7 @@ interface CashContextValue {
     monthlySalary: number
     linkExisting?: boolean
     commissionPercent?: number
+    isSalesStaff?: boolean
   }) => boolean
   updateStaff: (id: string, updates: {
     name?: string
@@ -344,6 +385,7 @@ interface CashContextValue {
     salaryDaysPerMonth?: number
     commissionPercent?: number
     active?: boolean
+    isSalesStaff?: boolean
   }) => void
   updateStaffCommissionDefault: (percent: number) => void
   updateStaffBonusMonthSettings: (
@@ -492,6 +534,7 @@ interface CashContextValue {
     name: string,
     relatedSaleIds?: string[],
   ) => void
+  updateSaleStaffId: (id: string, staffId: string | null, relatedSaleIds?: string[]) => void
   renameCustomerProfile: (fromName: string, toName: string) => boolean
   renameSupplierProfile: (shopKey: string, newName: string) => boolean
   updateExpense: (
@@ -963,6 +1006,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
         pendingBalanceReclassifiedAt?: string
         pendingBalanceReclassifiedFrom?: PayType
         returns?: SaleReturnEntry[]
+        staffId?: string
       },
     ) => {
       setData((prev) => updatePendingBill(prev, id, sale))
@@ -1249,7 +1293,13 @@ export function CashProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addStaff = useCallback(
-    (input: { name: string; monthlySalary: number; linkExisting?: boolean; commissionPercent?: number }): boolean => {
+    (input: {
+      name: string
+      monthlySalary: number
+      linkExisting?: boolean
+      commissionPercent?: number
+      isSalesStaff?: boolean
+    }): boolean => {
       let success = false
       setData((prev) => {
         const next = addStaffMember(prev, input)
@@ -1270,6 +1320,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
         salaryDaysPerMonth?: number
         commissionPercent?: number
         active?: boolean
+        isSalesStaff?: boolean
       },
     ) => {
       setData((prev) => updateStaffMember(prev, id, updates))
@@ -1751,6 +1802,13 @@ export function CashProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const updateSaleStaffIdHandler = useCallback(
+    (id: string, staffId: string | null, relatedSaleIds?: string[]) => {
+      setData((prev) => updateSaleStaffId(prev, id, staffId, relatedSaleIds))
+    },
+    [],
+  )
+
   const renameCustomerProfileHandler = useCallback((fromName: string, toName: string) => {
     const from = fromName.trim()
     const to = toName.trim()
@@ -1876,6 +1934,93 @@ export function CashProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const upsertBillingProductHandler = useCallback(
+    (input: {
+      id?: string
+      alias: string
+      name: string
+      unit: BillingProductUnit
+      defaultRate?: number
+    }) => {
+      setData((prev) => upsertBillingProduct(prev, input))
+    },
+    [],
+  )
+
+  const removeBillingProductHandler = useCallback((productId: string) => {
+    setData((prev) => removeBillingProduct(prev, productId))
+  }, [])
+
+  const upsertCustomerProfileHandler = useCallback(
+    (input: { name: string; phone?: string; address?: string }) => {
+      setData((prev) => upsertCustomerProfile(prev, input))
+    },
+    [],
+  )
+
+  const saveUtilityPendingBillHandler = useCallback(
+    (input: {
+      id?: string
+      customerName: string
+      customerPhone?: string
+      customerAddress?: string
+      billLines: SaleBillLine[]
+      discountAmount: number
+      gstPercent: number
+      cgstAmount: number
+      sgstAmount: number
+      grandTotal: number
+      utilityBillNo?: number
+      asPending?: boolean
+    }): { id: string; utilityBillNo?: number } | null => {
+      let result: { id: string; utilityBillNo?: number } | null = input.id
+        ? { id: input.id, utilityBillNo: input.utilityBillNo }
+        : null
+      setData((prev) => {
+        const beforeIds = new Set(prev.sales.map((row) => row.id))
+        const next = saveUtilityPendingBill(prev, input)
+        const sale = input.id
+          ? next.sales.find((row) => row.id === input.id) ??
+            next.sales.find(
+              (row) =>
+                row.source === 'utilities' &&
+                row.utilityDocKind === 'created' &&
+                row.utilityBillNo === input.utilityBillNo,
+            )
+          : next.sales.find(
+              (row) =>
+                row.source === 'utilities' &&
+                row.utilityDocKind === 'created' &&
+                !beforeIds.has(row.id),
+            ) ??
+            next.sales.find(
+              (row) => row.source === 'utilities' && !beforeIds.has(row.id),
+            )
+        if (sale) {
+          result = { id: sale.id, utilityBillNo: sale.utilityBillNo }
+        }
+        return next
+      })
+      return result
+    },
+    [],
+  )
+
+  const deleteUtilityPendingBalanceHandler = useCallback((pendingId: string) => {
+    setData((prev) => deleteUtilityPendingBalance(prev, pendingId))
+  }, [])
+
+  const deleteUtilityCreatedBillHandler = useCallback((createdId: string) => {
+    setData((prev) => deleteUtilityCreatedBill(prev, createdId))
+  }, [])
+
+  const replaceAdvanceReturnEntriesHandler = useCallback(
+    (advanceId: string, returns: SaleReturnEntry[]) => {
+      setData((prev) => replaceAdvanceReturnEntries(prev, advanceId, returns))
+    },
+    [],
+  )
+
   const cancelSaleReturnHandler = useCallback((saleId: string, returnId: string) => {
     setData((prev) => cancelSaleReturn(prev, saleId, returnId))
   }, [])
@@ -1887,6 +2032,7 @@ export function CashProvider({ children }: { children: ReactNode }) {
       payType: 'cash' | 'bank'
       note?: string
       countInSalesOnReceive?: boolean
+      staffId?: string
       applyToSaleId?: string
     }) => {
       let ok = false
@@ -1926,6 +2072,8 @@ export function CashProvider({ children }: { children: ReactNode }) {
       amount: number
       returnEntryId?: string
       note?: string
+      returnEntries?: SaleReturnEntry[]
+      staffId?: string
     }) => {
       let ok = false
       setData((prev) => {
@@ -2128,12 +2276,20 @@ export function CashProvider({ children }: { children: ReactNode }) {
       collectCreditPayment: collectBalancePaymentHandler,
       collectChequePayment: collectBalancePaymentHandler,
       updateHistoryName,
+      updateSaleStaffId: updateSaleStaffIdHandler,
       renameCustomerProfile: renameCustomerProfileHandler,
       renameSupplierProfile: renameSupplierProfileHandler,
       updateExpense: updateExpenseHandler,
       updateSaleBill: updateSaleBillHandler,
       applySaleReturn: applySaleReturnHandler,
       replaceSaleReturns: replaceSaleReturnsHandler,
+      replaceAdvanceReturnEntries: replaceAdvanceReturnEntriesHandler,
+      upsertBillingProduct: upsertBillingProductHandler,
+      removeBillingProduct: removeBillingProductHandler,
+      upsertCustomerProfile: upsertCustomerProfileHandler,
+      saveUtilityPendingBill: saveUtilityPendingBillHandler,
+      deleteUtilityPendingBalance: deleteUtilityPendingBalanceHandler,
+      deleteUtilityCreatedBill: deleteUtilityCreatedBillHandler,
       cancelSaleReturn: cancelSaleReturnHandler,
       recordCustomerAdvance: recordCustomerAdvanceHandler,
       unapplyCustomerAdvanceFromSale: unapplyCustomerAdvanceFromSaleHandler,
@@ -2220,12 +2376,20 @@ export function CashProvider({ children }: { children: ReactNode }) {
       emptyTrashHandler,
       collectBalancePaymentHandler,
       updateHistoryName,
+      updateSaleStaffIdHandler,
       renameCustomerProfileHandler,
       renameSupplierProfileHandler,
       updateExpenseHandler,
       updateSaleBillHandler,
       applySaleReturnHandler,
       replaceSaleReturnsHandler,
+      replaceAdvanceReturnEntriesHandler,
+      upsertBillingProductHandler,
+      removeBillingProductHandler,
+      upsertCustomerProfileHandler,
+      saveUtilityPendingBillHandler,
+      deleteUtilityPendingBalanceHandler,
+      deleteUtilityCreatedBillHandler,
       cancelSaleReturnHandler,
       recordCustomerAdvanceHandler,
       unapplyCustomerAdvanceFromSaleHandler,

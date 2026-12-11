@@ -33,6 +33,10 @@ export interface CustomerAdvanceLedgerEntry {
   saleId?: string
   returnEntryId?: string
   note?: string
+  /** Salesman who owns this advance / return credit (Superman). */
+  staffId?: string
+  /** Full return lines when kind is from_return — used to view/print the bill later. */
+  returnEntries?: SaleReturnEntry[]
   /**
    * Received advances only: when true, this cash counts toward Sales as soon as it is collected.
    * When false/omitted (and not legacy on_receive), it counts when applied to a bill instead.
@@ -59,9 +63,53 @@ export interface SaleReturnEntry {
   gstPercent?: number
   /** Flat tax in ₹ for the return (often stored on the first line). */
   taxAmount?: number
+  /** Half of taxAmount when GST % is applied (CGST). */
+  cgstAmount?: number
+  /** Half of taxAmount when GST % is applied (SGST). */
+  sgstAmount?: number
   /** Final deducted amount after discount + tax. */
   amount: number
+  /**
+   * Sequential return bill number for this return document (stored on the first line).
+   * Printed as “R NO: 25”.
+   */
+  returnBillNumber?: number
   createdAt: string
+}
+
+/** How a catalog product is sold. */
+export type BillingProductUnit = 'pieces' | 'boxes'
+
+/** Pre-configured bill item with alias shortcut (e.g. FR → frock). */
+export interface BillingProduct {
+  id: string
+  alias: string
+  name: string
+  unit: BillingProductUnit
+  defaultRate?: number
+  createdAt: string
+  updatedAt?: string
+}
+
+/** Saved customer contact details for Utilities billing. */
+export interface CustomerProfile {
+  id: string
+  name: string
+  phone?: string
+  address?: string
+  updatedAt: string
+}
+
+/** One line on a Utilities billing document. */
+export interface SaleBillLine {
+  id: string
+  productId?: string
+  alias?: string
+  itemName: string
+  unit: BillingProductUnit
+  quantity: number
+  rate: number
+  amount: number
 }
 
 export interface Sale {
@@ -83,10 +131,28 @@ export interface Sale {
   pendingPayType?: PayType
   status?: SaleStatus
   customerName?: string
+  customerPhone?: string
+  customerAddress?: string
+  /** Line items when created from Utilities Billing. */
+  billLines?: SaleBillLine[]
+  /** Document-level discount before GST (Utilities bills). */
+  discountAmount?: number
+  /** GST % applied on (subtotal − discount). */
+  gstPercent?: number
+  cgstAmount?: number
+  sgstAmount?: number
+  /** Sequential Utilities bill number (UB NO). */
+  utilityBillNo?: number
+  /**
+   * Utilities billing document split:
+   * - `created` — permanent bill record (never in Counter pending)
+   * - `pending_balance` — collectable remaining balance linked via parentSplitId
+   */
+  utilityDocKind?: 'created' | 'pending_balance'
   /** Sales / credit item returns deducted from the bill. */
   returns?: SaleReturnEntry[]
   /** Origin when imported from Tally Prime (deduped by sourceId). */
-  source?: 'tally'
+  source?: 'tally' | 'utilities'
   sourceId?: string
   createdAt: string
   updatedAt?: string
@@ -273,6 +339,8 @@ export interface StaffMember {
   active?: boolean
   /** Set when the member is marked inactive. */
   inactiveAt?: string
+  /** Marked in Superman as a salesperson who can be attached to bills. */
+  isSalesStaff?: boolean
   createdAt: string
 }
 
@@ -360,6 +428,10 @@ export interface AppData {
    * - on_receive: include when the advance is first collected
    */
   advanceSalesCountMode?: 'on_bill' | 'on_receive'
+  /** Utilities Billing product catalog (alias → name, unit). */
+  billingProducts?: BillingProduct[]
+  /** Customer name / phone / address book for Utilities Billing. */
+  customerProfiles?: CustomerProfile[]
 }
 
 export type TrashKind = 'sale' | 'expense' | 'loan'

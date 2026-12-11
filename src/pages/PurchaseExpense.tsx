@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCash } from '../context/CashContext'
 import { useOpenTiming } from '../hooks/useOpenTiming'
 import AmountDisplay from '../components/AmountDisplay'
@@ -377,6 +377,7 @@ function billStateForLoad(expense: Expense, mode: 'open' | 'update'): BillFormSt
 
 export default function PurchaseExpense() {
   const routeActive = useIsActiveRoute('/purchase')
+  const navigate = useNavigate()
   const { recordExpenses, updateExpense, addSupplier, addSupplierItem, applyPurchaseCreditPayment, pruneOrphanSuppliers, data } = useCash()
   const goBack = useAppPageBack('/', { route: '/purchase' })
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1629,6 +1630,17 @@ export default function PurchaseExpense() {
                 📋
               </span>
               <span>History</span>
+            </button>
+            <button
+              type="button"
+              className="purchase-corner-btn"
+              onClick={() => navigate('/superman')}
+              aria-label="Superman"
+            >
+              <span className="purchase-corner-btn-icon" aria-hidden="true">
+                🦸
+              </span>
+              <span>Superman</span>
             </button>
           </>
         }

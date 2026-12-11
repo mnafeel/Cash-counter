@@ -727,6 +727,38 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+  flex-wrap: wrap;
+}
+
+.history-name-row .salesman-picker--history {
+  max-width: 7.5rem;
+}
+
+.history-name-row .salesman-picker-btn--history {
+  max-width: 7.5rem;
+  padding: 1px 6px;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cream-dim);
+  background: transparent;
+  border-color: transparent;
+}
+
+.history-name-row .salesman-picker-btn--history.salesman-picker-btn--empty {
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.history-name-row .salesman-picker-btn--history:not(.salesman-picker-btn--empty) {
+  color: var(--cream-dim);
+}
+
+.history-name-row .salesman-picker-btn--history:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--cream);
 }
 
 .history-name-edit-btn {

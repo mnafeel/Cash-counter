@@ -9,6 +9,7 @@ const PIN_PROTECTED_PREFIXES = [
   '/purchase',
   '/loan',
   '/staff',
+  '/superman',
   '/settings',
 ] as const
 

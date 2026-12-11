@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, useCallback, type MouseEven
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useCashActions } from '../context/CashContext'
 import PurchaseHistoryPanel from '../components/PurchaseHistoryPanel'
+import SalesmanPicker from '../components/SalesmanPicker'
 import ActivityTrendChart from '../components/ActivityTrendChart'
 import { useDeferredSearch } from '../hooks/useDeferredSearch'
 import { usePageEscape } from '../hooks/usePageEscape'
@@ -41,6 +42,7 @@ import {
   type HistoryPaymentFilter,
 } from '../utils/historyItems'
 import { getAdvanceSalesCountMode } from '../utils/customerAdvance'
+import { listAssignableSalesStaff, resolveSaleStaffId } from '../utils/salesman'
 import './History.css'
 
 type HistorySort =
@@ -136,6 +138,7 @@ function History({ active }: { active: boolean }) {
   const derived = useCashDerivedSnapshot(active)
   const {
     updateHistoryName,
+    updateSaleStaffId,
     cancelSaleCredit,
     cancelSaleCreditAsUnpaid,
   } = useCashActions()
@@ -162,6 +165,7 @@ function History({ active }: { active: boolean }) {
   const [purchaseOnlyMode, setPurchaseOnlyMode] = useState(false)
   const [purchasePanelSession, setPurchasePanelSession] = useState(0)
   const editInputRef = useRef<HTMLInputElement>(null)
+  const salesStaff = useMemo(() => listAssignableSalesStaff(data), [data])
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -273,7 +277,10 @@ function History({ active }: { active: boolean }) {
 
   const normalItems = useMemo(() => {
     let next = allItems.filter((item) => item.type !== 'purchase')
-    next = next.filter((item) => filter === 'all' || item.type === filter)
+    next = next.filter((item) => {
+      if (item.id.startsWith('staff-salary-carry-')) return filter === 'all'
+      return filter === 'all' || item.type === filter
+    })
     next = next.filter((item) => matchesHistoryDateFilter(item, dateFilter, selectedDate))
     next = next.filter((item) => matchesHistoryPaymentFilter(item, paymentFilter, dateFilter, selectedDate))
     next = next.filter((item) => matchesHistorySearch(item, deferredSearch))
@@ -422,6 +429,10 @@ function History({ active }: { active: boolean }) {
   }
 
   function saveEdit(item: HistoryItem) {
+    if (item.id.startsWith('staff-salary-carry-')) {
+      cancelEdit()
+      return
+    }
     if (item.type === 'loan' || (data.loans ?? []).some((loan) => loan.id === item.id)) {
       cancelEdit()
       return
@@ -445,6 +456,11 @@ function History({ active }: { active: boolean }) {
 
   function receiptRelatedSaleIds(item: HistoryItem): string[] {
     return item.groupSaleIds ?? [item.id]
+  }
+
+  function salesmanIdForItem(item: HistoryItem): string | undefined {
+    const sale = data.sales.find((row) => row.id === item.id)
+    return sale ? resolveSaleStaffId(sale, data.sales) : undefined
   }
 
   function handleReceiptCancelCredit(item: HistoryItem) {
@@ -476,6 +492,7 @@ function History({ active }: { active: boolean }) {
 
   function handleNameEditClick(item: HistoryItem, e: MouseEvent) {
     e.stopPropagation()
+    if (item.id.startsWith('staff-salary-carry-')) return
     if (item.type === 'loan' || (data.loans ?? []).some((loan) => loan.id === item.id)) return
     startEdit(item)
   }
@@ -628,6 +645,18 @@ function History({ active }: { active: boolean }) {
                         >
                           ✎
                         </button>
+                        {item.type === 'sale' ? (
+                          <SalesmanPicker
+                            compact
+                            alwaysShow
+                            staff={salesStaff}
+                            value={salesmanIdForItem(item)}
+                            onChange={(staffId) =>
+                              updateSaleStaffId(item.id, staffId, item.groupSaleIds)
+                            }
+                            emptyLabel="+ Salesman"
+                          />
+                        ) : null}
                       </div>
                     )}
                   </div>

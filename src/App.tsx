@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { CashProvider } from './context/CashContext'
 import Layout from './components/Layout'
 import HashRouteFix from './components/HashRouteFix'
@@ -10,6 +10,7 @@ import { isSiteGateUnlocked } from './utils/siteGate'
 const PurchaseExpense = lazy(() => import('./pages/PurchaseExpense'))
 const Loan = lazy(() => import('./pages/Loan'))
 const Staff = lazy(() => import('./pages/Staff'))
+const Superman = lazy(() => import('./pages/Superman'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Utilities = lazy(() => import('./pages/Utilities'))
@@ -22,6 +23,7 @@ function prefetchLazyRoutes() {
   void import('./pages/PurchaseExpense')
   void import('./pages/Loan')
   void import('./pages/Staff')
+  void import('./pages/Superman')
   void import('./pages/Reports')
   void import('./pages/Settings')
 }
@@ -95,6 +97,15 @@ export default function App() {
                   </LazyPage>
                 }
               />
+              <Route
+                path="superman"
+                element={
+                  <LazyPage>
+                    <Superman />
+                  </LazyPage>
+                }
+              />
+              <Route path="staff/superman" element={<Navigate to="/superman" replace />} />
               <Route
                 path="staff"
                 element={

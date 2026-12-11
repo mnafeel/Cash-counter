@@ -36,12 +36,40 @@
   color: var(--cream-dim);
 }
 
+.loan-page-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .loan-page-sub {
   flex-shrink: 0;
   margin: 0;
   font-size: 0.62rem;
   font-weight: 600;
   color: var(--cream-dim);
+}
+
+.loan-superman-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.loan-superman-btn:active {
+  border-color: var(--cream);
 }
 
 .loan-page-summary {

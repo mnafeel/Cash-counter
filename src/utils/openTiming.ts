@@ -55,6 +55,7 @@ export const OPEN_TIMING_VISIBLE_LABELS = [
   'Purchase Expense',
   'Loan',
   'Staff',
+  'Superman',
   'Settings',
 ] as const
 
@@ -72,6 +73,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/purchase': 'Purchase Expense',
   '/loan': 'Loan',
   '/staff': 'Staff',
+  '/superman': 'Superman',
   '/reports': 'Reports',
   '/adjustments': 'Utilities',
   '/utilities': 'Utilities',

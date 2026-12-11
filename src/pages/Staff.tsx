@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useCash } from '../context/CashContext'
 import { useOpenTiming } from '../hooks/useOpenTiming'
 import { PageCorners } from '../components/PageCorners'
@@ -64,6 +65,7 @@ function shownSalaryPaid(grossPaid: number, appliedOut: number, appliedIn: numbe
 
 export default function Staff() {
   useOpenTiming('Staff', true, false)
+  const navigate = useNavigate()
   const goBack = useAppPageBack('/', { route: '/staff' })
   const {
     data,

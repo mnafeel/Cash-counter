@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useCallback, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useCash } from '../context/CashContext'
 import { useOpenTiming } from '../hooks/useOpenTiming'
 import { useDeferredSearch } from '../hooks/useDeferredSearch'
@@ -36,6 +37,7 @@ type FormField = 'name' | 'amount'
 
 export default function Loan() {
   useOpenTiming('Loan', true, false)
+  const navigate = useNavigate()
   const routeActive = useIsActiveRoute('/loan')
   const goBack = useAppPageBack('/', { route: '/loan' })
   const {
@@ -272,7 +274,17 @@ export default function Loan() {
 
   return (
     <div className="loan-page page-shell">
-      <p className="loan-page-sub">Zero interest · lend and borrow</p>
+      <div className="loan-page-toolbar">
+        <p className="loan-page-sub">Zero interest · lend and borrow</p>
+        <button
+          type="button"
+          className="loan-superman-btn"
+          onClick={() => navigate('/superman')}
+        >
+          <span aria-hidden="true">🦸</span>
+          <span>Superman</span>
+        </button>
+      </div>
 
       <div className="loan-page-summary">
         <div className="loan-page-summary-card">

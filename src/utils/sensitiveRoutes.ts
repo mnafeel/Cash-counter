@@ -5,6 +5,7 @@ export const SENSITIVE_ROUTE_PREFIXES = [
   '/purchase',
   '/loan',
   '/staff',
+  '/superman',
   '/settings',
 ] as const
 

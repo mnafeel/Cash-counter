@@ -1,0 +1,129 @@
+.salesman-picker {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.salesman-picker--counter {
+  width: 100%;
+}
+
+.salesman-picker--history {
+  width: auto;
+}
+
+.salesman-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--cream);
+  background: var(--surface-2, var(--brown-dark));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  text-align: left;
+}
+
+.salesman-picker-btn--empty {
+  color: var(--cream-dim);
+  font-weight: 600;
+}
+
+.salesman-picker-btn--history {
+  width: auto;
+  max-width: 8.5rem;
+  padding: 2px 6px;
+  font-size: 0.58rem;
+  border-radius: 999px;
+}
+
+.salesman-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.salesman-picker-caret {
+  margin-left: auto;
+  flex-shrink: 0;
+  opacity: 0.7;
+  font-size: 0.62rem;
+}
+
+.salesman-picker-menu--portal {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(14rem, calc(100dvh - 16px));
+  overflow: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.salesman-picker-menu--history {
+  min-width: 12.5rem;
+}
+
+.salesman-picker-search {
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.salesman-picker-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 0;
+}
+
+.salesman-picker-option,
+.salesman-picker-clear {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--cream);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.salesman-picker-option:hover,
+.salesman-picker-option--active,
+.salesman-picker-clear:hover {
+  background: var(--surface-2, var(--brown-dark));
+}
+
+.salesman-picker-empty,
+.salesman-picker-hint {
+  margin: 0;
+  padding: 6px 4px;
+  font-size: 0.62rem;
+  color: var(--cream-dim);
+}

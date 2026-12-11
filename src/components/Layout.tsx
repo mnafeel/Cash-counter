@@ -11,6 +11,7 @@ import { useDeviceSize } from '../hooks/useDeviceSize'
 import { useSidebarGestures } from '../hooks/useSidebarGestures'
 import { useAppRouteLocks } from '../hooks/useAppRouteLocks'
 import { useCashLayoutSession } from '../hooks/useCashLayoutSession'
+import { useArrowKeyPageScroll } from '../hooks/useArrowKeyPageScroll'
 import { getPinEntryLength, verifyUserPin } from '../utils/accessPin'
 import {
   isPinProtectedMainTab,
@@ -40,6 +41,7 @@ const navItems: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/purchase', label: 'Purchase Expense', icon: '🛒' },
   { to: '/loan', label: 'Loan', icon: '🤝' },
   { to: '/staff', label: 'Staff & Salary', icon: '👥' },
+  { to: '/superman', label: 'Superman', icon: '🦸' },
   { to: '/settings', label: 'Settings', icon: '⚙️' },
 ] as const
 
@@ -59,13 +61,16 @@ function altNavIndexFromKey(e: KeyboardEvent): number | null {
 function getNavIndex(pathname: string): number {
   const path = normalizeRoutePath(pathname)
   if (path === '/' || path === '') return 0
-  const idx = navItems.findIndex((item) => item.to !== '/' && path.startsWith(item.to))
+  const exact = navItems.findIndex((item) => item.to === path)
+  if (exact >= 0) return exact
+  const idx = navItems.findIndex((item) => item.to !== '/' && path.startsWith(`${item.to}/`))
   return idx >= 0 ? idx : 0
 }
 
 function isNavActive(pathname: string, to: string): boolean {
   const path = normalizeRoutePath(pathname)
   if (to === '/') return path === '/' || path === ''
+  if (to === '/staff') return path === '/staff'
   return path === to || path.startsWith(`${to}/`)
 }
 
@@ -80,6 +85,7 @@ function readSidebarCollapsed(): boolean {
 export default function Layout() {
   useDeviceSize()
   useAppRouteLocks()
+  useArrowKeyPageScroll()
   const navigate = useNavigate()
   const location = useLocation()
   const { homeUnlocked, pinSessionLastActivityAt, dataRef } = useCashLayoutSession()

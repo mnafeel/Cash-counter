@@ -1,0 +1,457 @@
+.superman-page {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.superman-corner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.superman-corner-btn--active,
+.superman-corner-btn:active {
+  border-color: color-mix(in srgb, var(--accent, #c9a227) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent, #c9a227) 18%, var(--brown-dark));
+}
+
+.superman-hero {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent, #c9a227) 18%, transparent), transparent 55%),
+    var(--surface);
+}
+
+.superman-kicker {
+  margin: 0;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent, #c9a227) 85%, var(--cream));
+}
+
+.superman-hero-title {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--cream);
+}
+
+.superman-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.62rem;
+  color: var(--cream-dim);
+}
+
+.superman-hero-total {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 7.5rem;
+}
+
+.superman-hero-total span {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cream-dim);
+}
+
+.superman-hero-total strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.superman-case-strip {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.superman-case-strip--detail {
+  margin-bottom: 4px;
+}
+
+.superman-case {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.superman-case span {
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--cream-dim);
+}
+
+.superman-case strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.superman-section-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.superman-mark-summary {
+  margin: 2px 0 0;
+  font-size: 0.62rem;
+  color: var(--cream-dim);
+}
+
+.superman-setup-btn,
+.superman-setup-done,
+.superman-setup-add button {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.superman-setup-btn:active,
+.superman-setup-done:active,
+.superman-setup-add button:active {
+  border-color: var(--cream);
+}
+
+.superman-setup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(8, 8, 10, 0.55);
+}
+
+.superman-setup-panel {
+  width: min(100%, 420px);
+  max-height: min(78dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.superman-setup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.superman-setup-head h2 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.superman-setup-head p {
+  margin: 2px 0 0;
+  font-size: 0.62rem;
+  color: var(--cream-dim);
+}
+
+.superman-setup-close {
+  border: 0;
+  background: transparent;
+  color: var(--cream-dim);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.superman-setup-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.superman-setup-add input {
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.superman-setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.superman-setup-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.superman-setup-row--on {
+  border-color: rgba(64, 145, 108, 0.5);
+  background: rgba(64, 145, 108, 0.18);
+}
+
+.superman-setup-check {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.superman-setup-row--on .superman-setup-check {
+  border-color: rgba(64, 145, 108, 0.7);
+  background: rgba(64, 145, 108, 0.35);
+}
+
+.superman-setup-name {
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.superman-setup-tag {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--cream-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.superman-setup-done {
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+}
+
+.superman-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  overflow: hidden;
+}
+
+@media (min-width: 860px) {
+  .superman-body {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  }
+}
+
+.superman-pane {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.superman-rank-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.superman-rank-card--active {
+  border-color: color-mix(in srgb, var(--accent, #c9a227) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent, #c9a227) 14%, var(--brown-dark));
+}
+
+.superman-rank-card--unlisted {
+  opacity: 0.95;
+}
+
+.superman-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+.superman-rank-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.superman-staff-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.superman-rank-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.superman-rank-metrics em {
+  font-style: normal;
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--cream-dim);
+}
+
+.superman-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.superman-customer,
+.superman-bill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--brown-dark);
+}
+
+.superman-bill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.superman-bill-meta {
+  font-size: 0.58rem;
+  color: var(--cream-dim);
+}
+
+.superman-empty {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--cream-dim);
+}
+
+.superman-range {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.superman-range label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: var(--cream-dim);
+}
+
+.superman-range input {
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.superman-search {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--cream);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}

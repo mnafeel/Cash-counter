@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { AppData, ReminderAlertSettings } from '../types'
 import { useDeferredSearch } from '../hooks/useDeferredSearch'
 import { formatMoney, formatDate } from '../utils/format'
@@ -51,6 +52,7 @@ export default function ChequeDashboard({
   onSetBillReminder,
   onSaveAlertSettings,
 }: ChequeDashboardProps) {
+  const navigate = useNavigate()
   const { value: query, setValue: setQuery, deferredValue: deferredQuery } = useDeferredSearch()
   const [listFilter, setListFilter] = useState<ChequeListFilter>(initialFilter)
   const [selectedName, setSelectedName] = useState<string | null>(initialCustomer ?? null)
@@ -130,7 +132,22 @@ export default function ChequeDashboard({
             <PageBackButton onClick={onClose} ariaLabel="Back" />
           )
         }
-          right={<PageCloseButton onClick={onClose} />}
+          right={
+            <>
+              <button
+                type="button"
+                className="customer-superman-btn"
+                onClick={() => {
+                  onClose()
+                  navigate('/superman')
+                }}
+              >
+                <span aria-hidden="true">🦸</span>
+                <span>Superman</span>
+              </button>
+              <PageCloseButton onClick={onClose} />
+            </>
+          }
         />
         <header className="customer-head page-head--corners">
           <h1 className="customer-title">{selected?.name ?? 'Cheque Dashboard'}</h1>
