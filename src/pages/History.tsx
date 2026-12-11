@@ -2,7 +2,9 @@ import { memo, useEffect, useMemo, useRef, useState, useCallback, type MouseEven
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useCashActions } from '../context/CashContext'
 import PurchaseHistoryPanel from '../components/PurchaseHistoryPanel'
-import SalesmanPicker from '../components/SalesmanPicker'
+import SalesmanPicker, {
+  type SalesmanPickerHandle,
+} from '../components/SalesmanPicker'
 import ActivityTrendChart from '../components/ActivityTrendChart'
 import { useDeferredSearch } from '../hooks/useDeferredSearch'
 import { usePageEscape } from '../hooks/usePageEscape'
@@ -42,7 +44,11 @@ import {
   type HistoryPaymentFilter,
 } from '../utils/historyItems'
 import { getAdvanceSalesCountMode } from '../utils/customerAdvance'
-import { listAssignableSalesStaff, resolveSaleStaffId } from '../utils/salesman'
+import {
+  listAssignableSalesStaff,
+  resolveSaleStaffId,
+  salesmanName,
+} from '../utils/salesman'
 import './History.css'
 
 type HistorySort =
@@ -159,12 +165,18 @@ function History({ active }: { active: boolean }) {
   } = useDeferredSearch()
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
+  const [editingSalesmanKey, setEditingSalesmanKey] = useState<string | null>(null)
+  const [draftSalesmanId, setDraftSalesmanId] = useState<string | null>(null)
+  const [receiptSalesmanEditing, setReceiptSalesmanEditing] = useState(false)
+  const [receiptDraftSalesmanId, setReceiptDraftSalesmanId] = useState<string | null>(null)
   const [receiptItem, setReceiptItem] = useState<HistoryItem | null>(null)
   const [billEditMode, setBillEditMode] = useState(() => readBillEditMode())
   const [showPurchaseHistory, setShowPurchaseHistory] = useState(false)
   const [purchaseOnlyMode, setPurchaseOnlyMode] = useState(false)
   const [purchasePanelSession, setPurchasePanelSession] = useState(0)
   const editInputRef = useRef<HTMLInputElement>(null)
+  const salesmanEditRef = useRef<SalesmanPickerHandle>(null)
+  const receiptSalesmanEditRef = useRef<SalesmanPickerHandle>(null)
   const salesStaff = useMemo(() => listAssignableSalesStaff(data), [data])
 
   useEffect(() => {
@@ -194,13 +206,20 @@ function History({ active }: { active: boolean }) {
   const handlePageBack = useCallback(() => {
     if (receiptItem) {
       setReceiptItem(null)
+      setReceiptSalesmanEditing(false)
+      setReceiptDraftSalesmanId(null)
+      return
+    }
+    if (editingSalesmanKey) {
+      setEditingSalesmanKey(null)
+      setDraftSalesmanId(null)
       return
     }
     if (editingKey) {
       setEditingKey(null)
       setEditValue('')
     }
-  }, [receiptItem, editingKey])
+  }, [receiptItem, editingKey, editingSalesmanKey])
 
   const resetHistoryUi = useCallback(() => {
     resetSearch()
@@ -211,6 +230,10 @@ function History({ active }: { active: boolean }) {
     setSelectedDate('')
     setEditingKey(null)
     setEditValue('')
+    setEditingSalesmanKey(null)
+    setDraftSalesmanId(null)
+    setReceiptSalesmanEditing(false)
+    setReceiptDraftSalesmanId(null)
     setReceiptItem(null)
 
     // Keep purchase-history mode when opened from Home (query/state) — do not wipe it on tab enter.
@@ -417,7 +440,13 @@ function History({ active }: { active: boolean }) {
         ? 'Search note, amount, date…'
         : 'Search customer, expense, amount, date…'
 
+  function cancelSalesmanEdit() {
+    setEditingSalesmanKey(null)
+    setDraftSalesmanId(null)
+  }
+
   function startEdit(item: HistoryItem) {
+    cancelSalesmanEdit()
     setEditingKey(editKey(item))
     setEditValue(item.name ?? '')
     requestAnimationFrame(() => editInputRef.current?.focus())
@@ -426,6 +455,37 @@ function History({ active }: { active: boolean }) {
   function cancelEdit() {
     setEditingKey(null)
     setEditValue('')
+  }
+
+  function startSalesmanEdit(item: HistoryItem, e: MouseEvent) {
+    e.stopPropagation()
+    cancelEdit()
+    setEditingSalesmanKey(editKey(item))
+    setDraftSalesmanId(salesmanIdForItem(item) ?? null)
+    requestAnimationFrame(() => salesmanEditRef.current?.focus())
+  }
+
+  function saveSalesmanEdit(item: HistoryItem) {
+    updateSaleStaffId(item.id, draftSalesmanId, item.groupSaleIds)
+    cancelSalesmanEdit()
+  }
+
+  function startReceiptSalesmanEdit() {
+    if (!receiptItem || receiptItem.type !== 'sale') return
+    setReceiptSalesmanEditing(true)
+    setReceiptDraftSalesmanId(salesmanIdForItem(receiptItem) ?? null)
+    requestAnimationFrame(() => receiptSalesmanEditRef.current?.focus())
+  }
+
+  function cancelReceiptSalesmanEdit() {
+    setReceiptSalesmanEditing(false)
+    setReceiptDraftSalesmanId(null)
+  }
+
+  function saveReceiptSalesmanEdit() {
+    if (!receiptItem || receiptItem.type !== 'sale') return
+    updateSaleStaffId(receiptItem.id, receiptDraftSalesmanId, receiptItem.groupSaleIds)
+    cancelReceiptSalesmanEdit()
   }
 
   function saveEdit(item: HistoryItem) {
@@ -461,6 +521,10 @@ function History({ active }: { active: boolean }) {
   function salesmanIdForItem(item: HistoryItem): string | undefined {
     const sale = data.sales.find((row) => row.id === item.id)
     return sale ? resolveSaleStaffId(sale, data.sales) : undefined
+  }
+
+  function salesmanLabelForItem(item: HistoryItem): string {
+    return salesmanName(data, salesmanIdForItem(item))
   }
 
   function handleReceiptCancelCredit(item: HistoryItem) {
@@ -555,7 +619,8 @@ function History({ active }: { active: boolean }) {
             selectedDate,
             paymentFilter,
           )
-
+          const isEditingSalesman = editingSalesmanKey === key
+          const salesmanLabel = item.type === 'sale' ? salesmanLabelForItem(item) : ''
           return (
             <li
               key={key}
@@ -566,10 +631,10 @@ function History({ active }: { active: boolean }) {
                 role="button"
                 tabIndex={0}
                 onClick={() => {
-                  if (!isEditing) setReceiptItem(item)
+                  if (!isEditing && !isEditingSalesman) setReceiptItem(item)
                 }}
                 onKeyDown={(e) => {
-                  if (isEditing) return
+                  if (isEditing || isEditingSalesman) return
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
                     setReceiptItem(item)
@@ -646,16 +711,65 @@ function History({ active }: { active: boolean }) {
                           ✎
                         </button>
                         {item.type === 'sale' ? (
-                          <SalesmanPicker
-                            compact
-                            alwaysShow
-                            staff={salesStaff}
-                            value={salesmanIdForItem(item)}
-                            onChange={(staffId) =>
-                              updateSaleStaffId(item.id, staffId, item.groupSaleIds)
-                            }
-                            emptyLabel="+ Salesman"
-                          />
+                          isEditingSalesman ? (
+                            <form
+                              className="history-salesman-edit"
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                saveSalesmanEdit(item)
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  cancelSalesmanEdit()
+                                }
+                              }}
+                            >
+                              <SalesmanPicker
+                                ref={salesmanEditRef}
+                                compact
+                                alwaysShow
+                                staff={salesStaff}
+                                value={draftSalesmanId ?? undefined}
+                                onChange={setDraftSalesmanId}
+                                emptyLabel="+ Salesman"
+                              />
+                              <button
+                                type="submit"
+                                className="history-name-save"
+                                aria-label="Save salesman"
+                              >
+                                ✓
+                              </button>
+                              <button
+                                type="button"
+                                className="history-name-cancel"
+                                onClick={cancelSalesmanEdit}
+                                aria-label="Cancel salesman edit"
+                              >
+                                ✕
+                              </button>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              className={`history-salesman-chip ${
+                                salesmanLabel
+                                  ? 'history-salesman-chip--filled'
+                                  : 'history-salesman-chip--empty'
+                              }`}
+                              onClick={(e) => startSalesmanEdit(item, e)}
+                              aria-label={
+                                salesmanLabel
+                                  ? `Edit salesman ${salesmanLabel}`
+                                  : 'Add salesman'
+                              }
+                            >
+                              {salesmanLabel || '+ Salesman'}
+                            </button>
+                          )
                         ) : null}
                       </div>
                     )}
@@ -732,7 +846,7 @@ function History({ active }: { active: boolean }) {
         </p>
       ) : null}
       <p className="history-header-hints">
-        Tap row for receipt · tap name to rename
+        Tap row for receipt · tap name to rename · tap salesman, then ✓ to save
         {billEditMode ? ' · tap date to edit bill' : ''}
       </p>
 
@@ -946,7 +1060,10 @@ function History({ active }: { active: boolean }) {
           className="history-receipt-overlay"
           role="dialog"
           aria-modal="true"
-          onClick={() => setReceiptItem(null)}
+          onClick={() => {
+            cancelReceiptSalesmanEdit()
+            setReceiptItem(null)
+          }}
         >
           <div
             className="history-receipt-panel"
@@ -961,14 +1078,79 @@ function History({ active }: { active: boolean }) {
                   {receiptItem.isSplitGroup ? 'Split bill' : 'Receipt'}
                 </h3>
               </div>
-              <button
-                type="button"
-                className="history-receipt-close"
-                onClick={() => setReceiptItem(null)}
-                aria-label="Close"
-              >
-                ✕
-              </button>
+              <div className="history-receipt-head-actions">
+                {receiptItem.type === 'sale' ? (
+                  receiptSalesmanEditing ? (
+                    <form
+                      className="history-salesman-edit history-salesman-edit--receipt"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        saveReceiptSalesmanEdit()
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault()
+                          cancelReceiptSalesmanEdit()
+                        }
+                      }}
+                    >
+                      <SalesmanPicker
+                        ref={receiptSalesmanEditRef}
+                        compact
+                        alwaysShow
+                        id="history-receipt-salesman"
+                        staff={salesStaff}
+                        value={receiptDraftSalesmanId ?? undefined}
+                        onChange={setReceiptDraftSalesmanId}
+                        emptyLabel="+ Salesman"
+                      />
+                      <button
+                        type="submit"
+                        className="history-name-save"
+                        aria-label="Save salesman"
+                      >
+                        ✓
+                      </button>
+                      <button
+                        type="button"
+                        className="history-name-cancel"
+                        onClick={cancelReceiptSalesmanEdit}
+                        aria-label="Cancel salesman edit"
+                      >
+                        ✕
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`history-salesman-chip history-salesman-chip--receipt ${
+                        salesmanLabelForItem(receiptItem)
+                          ? 'history-salesman-chip--filled'
+                          : 'history-salesman-chip--empty'
+                      }`}
+                      onClick={startReceiptSalesmanEdit}
+                      aria-label={
+                        salesmanLabelForItem(receiptItem)
+                          ? `Edit salesman ${salesmanLabelForItem(receiptItem)}`
+                          : 'Add salesman'
+                      }
+                    >
+                      {salesmanLabelForItem(receiptItem) || '+ Salesman'}
+                    </button>
+                  )
+                ) : null}
+                <button
+                  type="button"
+                  className="history-receipt-close"
+                  onClick={() => {
+                    cancelReceiptSalesmanEdit()
+                    setReceiptItem(null)
+                  }}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             {(() => {

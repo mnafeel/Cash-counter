@@ -1,4 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { normalizeCustomerAdvanceKey } from '../utils/customerAdvance'
 import { formatMoney } from '../utils/format'
 import { searchNamesByPrefix } from '../utils/normalExpenseHistory'
@@ -108,6 +116,8 @@ const CounterCustomerNameField = forwardRef<CounterCustomerNameFieldHandle, Coun
     const activeSuggestionRef = useRef<HTMLButtonElement>(null)
     const suggestionsListRef = useRef<HTMLUListElement>(null)
     const keyboardNavRef = useRef(false)
+    const dropdownOpenRef = useRef(false)
+    dropdownOpenRef.current = dropdownOpen
 
     useImperativeHandle(
       ref,
@@ -126,6 +136,20 @@ const CounterCustomerNameField = forwardRef<CounterCustomerNameFieldHandle, Coun
       }),
       [draft, onNameChange],
     )
+
+    function toggleDropdownFromLabel(event: ReactPointerEvent<HTMLLabelElement>) {
+      event.preventDefault()
+      if (dropdownOpenRef.current) {
+        setDropdownOpen(false)
+        setHighlightedIndex(-1)
+        keyboardNavRef.current = false
+        return
+      }
+      inputRef.current?.focus()
+      setDropdownOpen(true)
+      setHighlightedIndex(-1)
+      onFocusSection?.()
+    }
 
     const filteredSuggestions = useMemo(() => {
       const query = draft.trim()
@@ -227,7 +251,11 @@ const CounterCustomerNameField = forwardRef<CounterCustomerNameFieldHandle, Coun
         className={`counter-customer ${focused ? 'counter-customer--focused' : ''} ${draft.trim() ? 'counter-customer--has-name' : ''}`}
       >
         <div className="counter-customer-row">
-          <label className="counter-customer-label" htmlFor="customer-name">
+          <label
+            className="counter-customer-label"
+            htmlFor="customer-name"
+            onPointerDown={toggleDropdownFromLabel}
+          >
             Customer Name <span className="counter-shortcut-hint">Alt+N</span>
           </label>
           <input
@@ -254,6 +282,7 @@ const CounterCustomerNameField = forwardRef<CounterCustomerNameFieldHandle, Coun
               setFocused(false)
               onFocusChange?.(false)
               setDropdownOpen(false)
+              setHighlightedIndex(-1)
               keyboardNavRef.current = false
             }}
             onKeyDown={(e) => {

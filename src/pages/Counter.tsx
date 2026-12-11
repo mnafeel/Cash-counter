@@ -15,7 +15,9 @@ import PendingBillsPanel from '../components/PendingBillsPanel'
 import CounterCustomerNameField, {
   type CounterCustomerNameFieldHandle,
 } from '../components/CounterCustomerNameField'
-import SalesmanPicker from '../components/SalesmanPicker'
+import SalesmanPicker, {
+  type SalesmanPickerHandle,
+} from '../components/SalesmanPicker'
 import RoundTypeChips from '../components/RoundTypeChips'
 import SaleReturnModal from '../components/SaleReturnModal'
 import AdvanceRecordPanel from '../components/AdvanceRecordPanel'
@@ -373,6 +375,7 @@ function Counter({ active }: { active: boolean }) {
   const [pendingSectionFocus, setPendingSectionFocus] = useState(false)
   const [highlightedPendingIndex, setHighlightedPendingIndex] = useState<number | null>(null)
   const customerNameFieldRef = useRef<CounterCustomerNameFieldHandle>(null)
+  const salesmanPickerRef = useRef<SalesmanPickerHandle>(null)
   const [salesmanStaffId, setSalesmanStaffId] = useState('')
   const creditExitTimerRef = useRef<number | null>(null)
   const pendingPanelRef = useRef<HTMLElement>(null)
@@ -4771,6 +4774,12 @@ function Counter({ active }: { active: boolean }) {
     customerNameFieldRef.current?.select()
   }
 
+  function focusSalesmanSection() {
+    clearPendingSection()
+    setNameSectionFocus(false)
+    salesmanPickerRef.current?.focus()
+  }
+
   function focusPendingSection() {
     setPendingSectionFocus(true)
     setNameSectionFocus(false)
@@ -4814,9 +4823,11 @@ function Counter({ active }: { active: boolean }) {
   }
 
   const focusNameRef = useRef(focusNameSection)
+  const focusSalesmanRef = useRef(focusSalesmanSection)
   const focusPendingRef = useRef(focusPendingSection)
   const focusAmountRef = useRef(focusAmountSection)
   focusNameRef.current = focusNameSection
+  focusSalesmanRef.current = focusSalesmanSection
   focusPendingRef.current = focusPendingSection
   focusAmountRef.current = focusAmountSection
 
@@ -5237,6 +5248,12 @@ function Counter({ active }: { active: boolean }) {
       if (e.code === 'KeyN') {
         e.preventDefault()
         focusNameRef.current()
+        return
+      }
+
+      if (e.code === 'KeyM') {
+        e.preventDefault()
+        focusSalesmanRef.current()
         return
       }
 
@@ -5816,8 +5833,19 @@ function Counter({ active }: { active: boolean }) {
             ) : null}
 
             <div className="counter-salesman-row">
-              <span className="counter-salesman-label">Salesman</span>
+              <button
+                type="button"
+                className="counter-salesman-label"
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  salesmanPickerRef.current?.toggle()
+                }}
+              >
+                Salesman <span className="counter-shortcut-hint">Alt+M</span>
+              </button>
               <SalesmanPicker
+                ref={salesmanPickerRef}
+                id="counter-salesman"
                 alwaysShow
                 staff={salesStaff}
                 value={salesmanStaffId || undefined}

@@ -205,6 +205,11 @@
 
 .counter-salesman-row .counter-salesman-label {
   flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   font-size: 0.48rem;
   font-weight: 700;
   color: var(--cream-dim);
@@ -212,6 +217,12 @@
   letter-spacing: 0.03em;
   white-space: nowrap;
   line-height: 1.1;
+  cursor: pointer;
+  text-align: left;
+}
+
+.counter-salesman-row .counter-salesman-label:hover {
+  color: var(--cream);
 }
 
 .counter-salesman-row .salesman-picker,
@@ -221,7 +232,7 @@
   width: auto;
 }
 
-.counter-salesman-row .salesman-picker-btn {
+.counter-salesman-row .salesman-picker-input {
   min-height: 0;
   height: auto;
   padding: 4px 8px;
@@ -954,6 +965,11 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
+  cursor: pointer;
+}
+
+.counter-customer-label:hover {
+  color: var(--cream);
 }
 
 .counter-shortcut-hint {

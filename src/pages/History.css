@@ -730,35 +730,73 @@
   flex-wrap: wrap;
 }
 
-.history-name-row .salesman-picker--history {
+.history-salesman-chip {
+  max-width: 7.5rem;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  border-radius: 999px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-salesman-chip--empty {
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  background: transparent;
+  font-style: italic;
+}
+
+.history-salesman-chip--filled {
+  border: 1px solid transparent;
+  color: var(--cream-dim);
+  background: transparent;
+}
+
+.history-salesman-chip:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--cream);
+}
+
+.history-salesman-chip--receipt {
+  max-width: 8.5rem;
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+
+.history-salesman-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.history-salesman-edit .salesman-picker--history {
   max-width: 7.5rem;
 }
 
-.history-name-row .salesman-picker-btn--history {
+.history-salesman-edit .salesman-picker-input--history {
   max-width: 7.5rem;
   padding: 1px 6px;
   font-size: 0.52rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--cream-dim);
-  background: transparent;
-  border-color: transparent;
-}
-
-.history-name-row .salesman-picker-btn--history.salesman-picker-btn--empty {
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.history-name-row .salesman-picker-btn--history:not(.salesman-picker-btn--empty) {
-  color: var(--cream-dim);
-}
-
-.history-name-row .salesman-picker-btn--history:hover {
-  border-color: var(--border);
-  background: var(--surface-2);
   color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--cream-dim);
+  border-radius: 6px;
+}
+
+.history-salesman-edit--receipt .salesman-picker--history,
+.history-salesman-edit--receipt .salesman-picker-input--history {
+  max-width: 8.5rem;
 }
 
 .history-name-edit-btn {
@@ -1047,6 +1085,13 @@
   color: #fff;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+.history-receipt-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .history-receipt-top-total {

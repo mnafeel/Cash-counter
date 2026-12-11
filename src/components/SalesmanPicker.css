@@ -2,6 +2,9 @@
   position: relative;
   flex-shrink: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .salesman-picker--counter {
@@ -12,49 +15,56 @@
   width: auto;
 }
 
-.salesman-picker-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.salesman-picker-input {
+  display: block;
   width: 100%;
   min-width: 0;
   padding: 4px 8px;
   font: inherit;
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.25;
   color: var(--cream);
-  background: var(--surface-2, var(--brown-dark));
+  background: var(--brown-dark);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 8px);
-  cursor: pointer;
+  border-radius: 4px;
   text-align: left;
 }
 
-.salesman-picker-btn--empty {
+.salesman-picker-input--empty {
   color: var(--cream-dim);
   font-weight: 600;
 }
 
-.salesman-picker-btn--history {
+.salesman-picker-input--history {
   width: auto;
   max-width: 8.5rem;
   padding: 2px 6px;
   font-size: 0.58rem;
+  font-weight: 700;
   border-radius: 999px;
+  background: var(--surface-2, var(--brown-dark));
 }
 
-.salesman-picker-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.salesman-picker-input::placeholder {
+  color: var(--cream-dim);
+  font-weight: 600;
+  opacity: 0.85;
 }
 
-.salesman-picker-caret {
-  margin-left: auto;
-  flex-shrink: 0;
+.salesman-picker-input:focus {
+  outline: none;
+  border-color: var(--cream-dim);
+}
+
+.salesman-picker-shortcut {
+  font-size: 0.42rem;
+  font-weight: 700;
   opacity: 0.7;
-  font-size: 0.62rem;
+  letter-spacing: 0.03em;
+  color: var(--cream-dim);
+  line-height: 1.1;
+  padding-left: 2px;
 }
 
 .salesman-picker-menu--portal {
@@ -74,17 +84,6 @@
 
 .salesman-picker-menu--history {
   min-width: 12.5rem;
-}
-
-.salesman-picker-search {
-  width: 100%;
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 0.72rem;
-  color: var(--cream);
-  background: var(--brown-dark);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .salesman-picker-list {
@@ -116,8 +115,13 @@
 
 .salesman-picker-option:hover,
 .salesman-picker-option--active,
+.salesman-picker-option--highlight,
 .salesman-picker-clear:hover {
   background: var(--surface-2, var(--brown-dark));
+}
+
+.salesman-picker-option--highlight {
+  box-shadow: inset 0 0 0 1px var(--cream-dim);
 }
 
 .salesman-picker-empty,
