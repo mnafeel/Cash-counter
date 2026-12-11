@@ -185,6 +185,14 @@
   color: var(--text);
 }
 
+.sidebar-nav-link--sub {
+  margin-left: 10px;
+  width: calc(100% - 10px);
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 0.74rem;
+}
+
 .sidebar-nav-link--active {
   color: var(--text-on-accent, var(--text-on-cream));
   background: var(--btn-primary-bg);

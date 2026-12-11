@@ -302,7 +302,6 @@ function Counter({ active }: { active: boolean }) {
   const {
     recordSale: recordSaleAction,
     updatePendingSale: updatePendingSaleAction,
-    updateSaleStaffId,
     collectPendingSale,
     collectCreditPayment,
     collectChequePayment,

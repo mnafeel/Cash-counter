@@ -1,4 +1,5 @@
 import type { Sale, SaleReturnEntry } from '../types'
+import { computeGstOnTaxable, splitGstHalf } from './gstSplit'
 import { getSalePaymentEvents, saleCollectedAmount } from './salePayment'
 import { formatMoney } from './format'
 
@@ -306,11 +307,26 @@ export function calculateSaleReturnAmount(input: {
 export function formatSaleReturnLine(entry: SaleReturnEntry): string {
   const qty = entry.quantity
   const qtyLabel = Number.isInteger(qty) ? String(qty) : String(qty)
-  const parts = [`${entry.itemName} · ${qtyLabel} × ${formatMoney(entry.rate)}`]
+  const pieces = qty === 1 ? 'piece' : 'pieces'
+  const parts = [`${entry.itemName} · ${qtyLabel} ${pieces}`]
   if ((entry.discountAmount ?? 0) > 0) parts.push(`disc ${formatMoney(entry.discountAmount!)}`)
   if ((entry.taxAmount ?? 0) > 0) parts.push(`tax ${formatMoney(entry.taxAmount!)}`)
   else if ((entry.gstPercent ?? 0) > 0) parts.push(`GST ${entry.gstPercent}%`)
   return parts.join(' · ')
+}
+
+/** Compact “Item · N pieces, …” summary for lists and cards. */
+export function formatReturnPiecesSummary(
+  entries: Array<Pick<SaleReturnEntry, 'itemName' | 'quantity'>>,
+): string {
+  return entries
+    .filter((row) => row.itemName.trim() && row.quantity > 0)
+    .map((row) => {
+      const qty = Number.isInteger(row.quantity) ? String(row.quantity) : String(row.quantity)
+      const pieces = row.quantity === 1 ? 'piece' : 'pieces'
+      return `${row.itemName.trim()} · ${qty} ${pieces}`
+    })
+    .join(', ')
 }
 
 export function buildSaleReturnEntry(input: SaleReturnDraft & {
@@ -351,6 +367,15 @@ function roundMoney(n: number): number {
   return Math.round(n * 100) / 100
 }
 
+/**
+ * Round a rupee amount to a whole rupee (no paise).
+ * Below 50 paise → down; 50 paise or above → up (e.g. 1.49 → 1, 1.50 → 2, 94.65 → 95).
+ */
+export function roundToWholeRupee(amount: number): number {
+  const n = Math.max(0, Number(amount) || 0)
+  return Math.round(n)
+}
+
 export function saleReturnLineSubtotal(quantity: number, rate: number): number {
   return roundMoney(Math.max(0, quantity) * Math.max(0, rate))
 }
@@ -364,7 +389,13 @@ export function resolveSaleReturnFooterAmounts(
   discountMode: SaleReturnMoneyMode,
   taxInput: number,
   taxMode: SaleReturnMoneyMode,
-): { discountAmount: number; taxAmount: number; gstPercent?: number } {
+): {
+  discountAmount: number
+  taxAmount: number
+  gstPercent?: number
+  cgstAmount: number
+  sgstAmount: number
+} {
   const subtotal = Math.max(0, roundMoney(itemsSubtotal))
   let discountAmount = 0
   if (Number.isFinite(discountInput) && discountInput > 0) {
@@ -380,16 +411,24 @@ export function resolveSaleReturnFooterAmounts(
   const taxable = roundMoney(Math.max(0, subtotal - discountAmount))
   let taxAmount = 0
   let gstPercent: number | undefined
+  let cgstAmount = 0
+  let sgstAmount = 0
   if (Number.isFinite(taxInput) && taxInput > 0) {
     if (taxMode === 'percent') {
-      gstPercent = Math.max(0, taxInput)
-      taxAmount = roundMoney(taxable * (gstPercent / 100))
+      const gst = computeGstOnTaxable(taxable, taxInput)
+      gstPercent = gst.gstPercent
+      taxAmount = gst.taxAmount
+      cgstAmount = gst.cgstAmount
+      sgstAmount = gst.sgstAmount
     } else {
       taxAmount = Math.max(0, roundMoney(taxInput))
+      const split = splitGstHalf(taxAmount)
+      cgstAmount = split.cgstAmount
+      sgstAmount = split.sgstAmount
     }
   }
 
-  return { discountAmount, taxAmount, gstPercent }
+  return { discountAmount, taxAmount, gstPercent, cgstAmount, sgstAmount }
 }
 
 /** Pull grid rows + footer discount/tax from saved return entries. */
@@ -398,10 +437,14 @@ export function saleReturnGridFromEntries(entries: SaleReturnEntry[]): {
   discountAmount: number
   taxAmount: number
   gstPercent?: number
+  cgstAmount: number
+  sgstAmount: number
 } {
   let discountAmount = 0
   let taxAmount = 0
   let gstPercent: number | undefined
+  let cgstAmount = 0
+  let sgstAmount = 0
   const rows: SaleReturnGridRow[] = []
   for (const entry of entries) {
     discountAmount = roundMoney(discountAmount + Math.max(0, entry.discountAmount ?? 0))
@@ -417,6 +460,8 @@ export function saleReturnGridFromEntries(entries: SaleReturnEntry[]): {
         taxAmount + Math.max(0, sub - disc) * ((entry.gstPercent ?? 0) / 100),
       )
     }
+    if ((entry.cgstAmount ?? 0) > 0) cgstAmount = roundMoney(cgstAmount + (entry.cgstAmount ?? 0))
+    if ((entry.sgstAmount ?? 0) > 0) sgstAmount = roundMoney(sgstAmount + (entry.sgstAmount ?? 0))
     rows.push({
       id: entry.id,
       itemName: entry.itemName,
@@ -425,7 +470,12 @@ export function saleReturnGridFromEntries(entries: SaleReturnEntry[]): {
       createdAt: entry.createdAt,
     })
   }
-  return { rows, discountAmount, taxAmount, gstPercent }
+  if (taxAmount > 0 && cgstAmount <= 0 && sgstAmount <= 0) {
+    const split = splitGstHalf(taxAmount)
+    cgstAmount = split.cgstAmount
+    sgstAmount = split.sgstAmount
+  }
+  return { rows, discountAmount, taxAmount, gstPercent, cgstAmount, sgstAmount }
 }
 
 /**
@@ -435,7 +485,13 @@ export function saleReturnGridFromEntries(entries: SaleReturnEntry[]): {
  */
 export function buildSaleReturnEntriesFromGrid(
   rows: SaleReturnGridRow[],
-  footer: { discountAmount: number; taxAmount: number; gstPercent?: number },
+  footer: {
+    discountAmount: number
+    taxAmount: number
+    gstPercent?: number
+    cgstAmount?: number
+    sgstAmount?: number
+  },
 ): SaleReturnEntry[] {
   const valid = rows.filter(
     (row) => row.itemName.trim() && row.quantity > 0 && row.rate >= 0,
@@ -454,7 +510,16 @@ export function buildSaleReturnEntriesFromGrid(
   const taxAmount = Math.max(0, roundMoney(footer.taxAmount))
   const gstPercent =
     footer.gstPercent != null && footer.gstPercent > 0 ? footer.gstPercent : undefined
-  const grandTotal = roundMoney(taxable + taxAmount)
+  const split =
+    taxAmount > 0
+      ? footer.cgstAmount != null && footer.sgstAmount != null
+        ? {
+            cgstAmount: roundMoney(footer.cgstAmount),
+            sgstAmount: roundMoney(footer.sgstAmount),
+          }
+        : splitGstHalf(taxAmount)
+      : { cgstAmount: 0, sgstAmount: 0 }
+  const grandTotal = roundToWholeRupee(roundMoney(taxable + taxAmount))
   if (grandTotal <= 0) return []
 
   const entries: SaleReturnEntry[] = []
@@ -475,6 +540,8 @@ export function buildSaleReturnEntriesFromGrid(
       discountAmount: i === 0 && discountAmount > 0 ? discountAmount : undefined,
       gstPercent: i === 0 ? gstPercent : undefined,
       taxAmount: i === 0 && taxAmount > 0 ? taxAmount : undefined,
+      cgstAmount: i === 0 && split.cgstAmount > 0 ? split.cgstAmount : undefined,
+      sgstAmount: i === 0 && split.sgstAmount > 0 ? split.sgstAmount : undefined,
       amount: share,
       createdAt: row.createdAt,
     })
@@ -484,11 +551,18 @@ export function buildSaleReturnEntriesFromGrid(
 
 export function saleReturnGridTotals(
   rows: SaleReturnGridRow[],
-  footer: { discountAmount: number; taxAmount: number },
+  footer: {
+    discountAmount: number
+    taxAmount: number
+    cgstAmount?: number
+    sgstAmount?: number
+  },
 ): {
   itemsSubtotal: number
   discountAmount: number
   taxAmount: number
+  cgstAmount: number
+  sgstAmount: number
   grandTotal: number
 } {
   const itemsSubtotal = roundMoney(
@@ -502,6 +576,24 @@ export function saleReturnGridTotals(
   )
   const discountAmount = Math.max(0, Math.min(itemsSubtotal, footer.discountAmount))
   const taxAmount = Math.max(0, roundMoney(footer.taxAmount))
-  const grandTotal = roundMoney(Math.max(0, itemsSubtotal - discountAmount) + taxAmount)
-  return { itemsSubtotal, discountAmount, taxAmount, grandTotal }
+  const split =
+    taxAmount > 0
+      ? footer.cgstAmount != null && footer.sgstAmount != null
+        ? {
+            cgstAmount: roundMoney(footer.cgstAmount),
+            sgstAmount: roundMoney(footer.sgstAmount),
+          }
+        : splitGstHalf(taxAmount)
+      : { cgstAmount: 0, sgstAmount: 0 }
+  const rawGrand = roundMoney(Math.max(0, itemsSubtotal - discountAmount) + taxAmount)
+  // Round only the final combined amount so the bill never shows paise.
+  const grandTotal = roundToWholeRupee(rawGrand)
+  return {
+    itemsSubtotal,
+    discountAmount,
+    taxAmount,
+    cgstAmount: split.cgstAmount,
+    sgstAmount: split.sgstAmount,
+    grandTotal,
+  }
 }

@@ -40,6 +40,18 @@
   gap: 0.65rem;
 }
 
+.advance-record-party-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.advance-record-field--salesman .salesman-picker,
+.advance-record-field--salesman .salesman-picker--counter {
+  width: 100%;
+}
+
 .advance-record-field label {
   display: block;
   font-size: 0.78rem;

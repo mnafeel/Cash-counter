@@ -25,6 +25,19 @@ interface PendingBillsPanelProps {
   shortcutHint?: string
 }
 
+function isSettledUtilityBill(bill: Sale): boolean {
+  return (
+    bill.source === 'utilities' &&
+    bill.utilityDocKind === 'created' &&
+    bill.status === 'paid'
+  )
+}
+
+function billSerial(bill: Sale): number | null {
+  if (bill.utilityBillNo != null && bill.utilityBillNo > 0) return bill.utilityBillNo
+  return null
+}
+
 export default function PendingBillsPanel({
   bills,
   allSales,
@@ -35,7 +48,10 @@ export default function PendingBillsPanel({
   panelRef,
   shortcutHint,
 }: PendingBillsPanelProps) {
-  const total = bills.reduce((sum, b) => sum + b.billAmount, 0)
+  const total = bills.reduce((sum, bill) => {
+    if (isSettledUtilityBill(bill)) return sum
+    return sum + bill.billAmount
+  }, 0)
   const alertSettings = data ? getReminderAlertSettings(data) : undefined
 
   return (
@@ -60,30 +76,45 @@ export default function PendingBillsPanel({
             const name = getSaleCustomerName(bill, allSales ?? bills)
             const kind = getSaleReminderKind(bill)
             const billReminderAt = data ? getEffectiveSaleReminderAt(data, bill) : bill.reminderAt
-            const billReminderNote = data ? getEffectiveSaleReminderNote(data, bill) : bill.reminderNote
+            const billReminderNote = data
+              ? getEffectiveSaleReminderNote(data, bill)
+              : bill.reminderNote
             const alertInfo =
               billReminderAt && alertSettings
                 ? evaluateBillReminderAlert(billReminderAt, kind, alertSettings)
                 : null
+            const serial = billSerial(bill)
+            const settled = isSettledUtilityBill(bill)
 
             return (
-              <li key={bill.id} className="pending-bills-item">
+              <li
+                key={bill.id}
+                className={`pending-bills-item${settled ? ' pending-bills-item--settled' : ''}`}
+              >
                 <button
                   type="button"
                   data-bill-id={bill.id}
                   tabIndex={-1}
-                  className={`pending-bills-load pending-bills-load--full ${highlightedBillId === bill.id ? 'pending-bills-load--highlighted' : ''}`}
-                  onClick={() => onSelect(bill)}
+                  className={`pending-bills-load pending-bills-load--full ${highlightedBillId === bill.id ? 'pending-bills-load--highlighted' : ''}${settled ? ' pending-bills-load--settled' : ''}`}
+                  onClick={() => {
+                    if (settled) return
+                    onSelect(bill)
+                  }}
+                  disabled={settled}
+                  title={settled ? 'Settled — not receivable' : undefined}
                 >
                   <span className="pending-bills-amount">
-                    {formatMoney(bill.billAmount)}
+                    {serial != null ? (
+                      <span className="pending-bills-serial" title={`Bill ${serial}`}>
+                        {serial}
+                      </span>
+                    ) : null}
+                    <span className="pending-bills-amount__value">{formatMoney(bill.billAmount)}</span>
                     {bill.source === 'tally' ? (
                       <span className="pending-bills-tag">📒 Tally</span>
-                    ) : null}
-                    {bill.payType === 'cheque' ? (
+                    ) : bill.payType === 'cheque' ? (
                       <span className="pending-bills-tag">🧾 Cheque</span>
-                    ) : null}
-                    {bill.payType === 'credit' ? (
+                    ) : bill.payType === 'credit' ? (
                       <span className="pending-bills-tag">💳 Credit</span>
                     ) : null}
                   </span>

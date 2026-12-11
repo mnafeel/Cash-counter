@@ -6,6 +6,7 @@ import AmountDisplay from './AmountDisplay'
 import NumberKeyboard from './NumberKeyboard'
 import AdvanceCustomerLedgerList from './AdvanceCustomerLedgerList'
 import CustomerNameAutocomplete from './CustomerNameAutocomplete'
+import SalesmanPicker from './SalesmanPicker'
 import {
   buildCustomerAdvanceGroups,
   customerAdvanceBalance,
@@ -14,6 +15,7 @@ import {
 import { buildCustomerSummaries } from '../utils/customerLedger'
 import { formatMoney, parseAmount } from '../utils/format'
 import { applyNumpadAction, type NumpadAction } from '../utils/numpad'
+import { listAssignableSalesStaff } from '../utils/salesman'
 import './AdvanceRecordPanel.css'
 
 export interface AdvanceRecordPanelProps {
@@ -23,6 +25,8 @@ export interface AdvanceRecordPanelProps {
   compact?: boolean
   /** Form only (e.g. inside create modal). */
   formOnly?: boolean
+  staffId?: string
+  onStaffIdChange?: (staffId: string | null) => void
   onSaved?: (result: { amount: number; customerName: string }) => void
 }
 
@@ -31,10 +35,13 @@ export default function AdvanceRecordPanel({
   numpadRoutePrefix,
   compact = false,
   formOnly = false,
+  staffId,
+  onStaffIdChange,
   onSaved,
 }: AdvanceRecordPanelProps) {
   const { data, recordCustomerAdvance } = useCash()
   const [customerName, setCustomerName] = useState(defaultCustomerName)
+  const [localStaffId, setLocalStaffId] = useState(staffId ?? '')
   const [amountStr, setAmountStr] = useState('')
   const [payType, setPayType] = useState<'cash' | 'bank'>('cash')
   const [note, setNote] = useState('')
@@ -48,6 +55,19 @@ export default function AdvanceRecordPanel({
   useEffect(() => {
     if (defaultCustomerName) setCustomerName(defaultCustomerName)
   }, [defaultCustomerName])
+
+  useEffect(() => {
+    if (staffId !== undefined) setLocalStaffId(staffId)
+  }, [staffId])
+
+  const salesStaff = useMemo(() => listAssignableSalesStaff(data), [data])
+  const activeStaffId = staffId !== undefined ? staffId : localStaffId
+
+  function setStaffId(next: string | null) {
+    const value = next ?? ''
+    if (staffId === undefined) setLocalStaffId(value)
+    onStaffIdChange?.(next)
+  }
 
   useEffect(() => {
     setAddToSales(getAdvanceSalesCountMode(data) === 'on_receive')
@@ -117,6 +137,7 @@ export default function AdvanceRecordPanel({
       payType,
       note: note.trim() || undefined,
       countInSalesOnReceive: addToSales,
+      staffId: activeStaffId.trim() || undefined,
     })
     if (ok) {
       const savedName = customerName.trim()
@@ -143,14 +164,26 @@ export default function AdvanceRecordPanel({
       ) : null}
 
       <div className="advance-record-form">
-        <CustomerNameAutocomplete
-          id="advance-record-customer"
-          label="Customer"
-          value={customerName}
-          suggestions={nameSuggestions}
-          onChange={setCustomerName}
-          placeholder="Type to search customers"
-        />
+        <div className="advance-record-party-stack">
+          <CustomerNameAutocomplete
+            id="advance-record-customer"
+            label="Customer"
+            value={customerName}
+            suggestions={nameSuggestions}
+            onChange={setCustomerName}
+            placeholder="Type to search customers"
+          />
+          {salesStaff.length > 0 ? (
+            <div className="advance-record-field advance-record-field--salesman">
+              <label>Salesman</label>
+              <SalesmanPicker
+                staff={salesStaff}
+                value={activeStaffId || undefined}
+                onChange={setStaffId}
+              />
+            </div>
+          ) : null}
+        </div>
         {balance > 0.01 ? (
           <span className="advance-record-pill">Open balance {formatMoney(balance)}</span>
         ) : customerName.trim() ? (

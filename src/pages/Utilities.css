@@ -102,8 +102,12 @@
   box-shadow: var(--util-shadow);
 }
 
-.utilities-pane--full {
-  width: 100%;
+.utilities-pane--billing {
+  overflow: visible;
+  background: var(--surface, var(--util-surface));
+  border-color: var(--border, var(--util-border));
+  padding: 0.55rem 0.65rem;
+  gap: 0.45rem;
 }
 
 .utilities-pane-title {
@@ -366,6 +370,10 @@
 
 .utilities-hub-card--return .utilities-hub-card__glow {
   background: radial-gradient(ellipse at 50% 0%, rgba(45, 212, 191, 0.2), transparent 65%);
+}
+
+.utilities-hub-card--billing .utilities-hub-card__glow {
+  background: radial-gradient(ellipse at 50% 0%, rgba(74, 155, 110, 0.22), transparent 65%);
 }
 
 .utilities-hub-card:hover {

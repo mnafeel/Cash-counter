@@ -6,11 +6,13 @@ import { useAppPageBack } from '../hooks/useAppPageBack'
 import AdvanceCustomerLedgerList from '../components/AdvanceCustomerLedgerList'
 import AdvanceRecordPanel from '../components/AdvanceRecordPanel'
 import AdvanceSettingsPanel from '../components/AdvanceSettingsPanel'
+import BillingWorkspace from '../components/BillingWorkspace'
 import ReturnLookupPanel from '../components/ReturnLookupPanel'
 import UtilitiesNavIcon from '../components/UtilitiesNavIcon'
 import {
   UtilitiesAdvanceIcon,
   UtilitiesAdvanceSettingsIcon,
+  UtilitiesBillingIcon,
   UtilitiesReturnIcon,
 } from '../components/UtilitiesHubIcons'
 import './Utilities.css'
@@ -45,6 +47,16 @@ function UtilitiesHub() {
         <div className="utilities-hub-grid">
           <button
             type="button"
+            className="utilities-hub-card utilities-hub-card--billing"
+            onClick={() => navigate('billing')}
+          >
+            <span className="utilities-hub-card__glow" aria-hidden="true" />
+            <UtilitiesBillingIcon className="utilities-hub-card__icon-svg" />
+            <span className="utilities-hub-card__title">Billing</span>
+            <span className="utilities-hub-card__sub">Create · pending · print</span>
+          </button>
+          <button
+            type="button"
             className="utilities-hub-card utilities-hub-card--advance"
             onClick={() => navigate('advance')}
           >
@@ -61,7 +73,7 @@ function UtilitiesHub() {
             <span className="utilities-hub-card__glow" aria-hidden="true" />
             <UtilitiesReturnIcon className="utilities-hub-card__icon-svg" />
             <span className="utilities-hub-card__title">Return</span>
-            <span className="utilities-hub-card__sub">Search returns · item details</span>
+            <span className="utilities-hub-card__sub">Search · view · print</span>
           </button>
         </div>
       </div>
@@ -246,6 +258,16 @@ function AdvancePage() {
   )
 }
 
+function BillingPage() {
+  return (
+    <UtilitiesShell showBack>
+      <section className="utilities-pane utilities-pane--full utilities-pane--billing utilities-animate-in">
+        <BillingWorkspace />
+      </section>
+    </UtilitiesShell>
+  )
+}
+
 function ReturnPage() {
   return (
     <UtilitiesShell showBack>
@@ -275,6 +297,7 @@ export default function Utilities() {
   return (
     <Routes>
       <Route index element={<UtilitiesHub />} />
+      <Route path="billing" element={<BillingPage />} />
       <Route path="advance" element={<AdvancePage />} />
       <Route path="return" element={<ReturnPage />} />
       <Route path="*" element={<Navigate to="/utilities" replace />} />

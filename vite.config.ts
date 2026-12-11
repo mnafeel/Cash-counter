@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import https from 'node:https'
+import { createPrintMiddleware } from './scripts/print-agent-lib.mjs'
 
 /**
  * After deploy/rebase, git often leaves production `index.html` (hashed /assets/*).
@@ -184,6 +185,20 @@ function tallyApiProxy(): Plugin {
   }
 }
 
+/** Lists OS printers and silent-prints via /__print__ (dev/preview). */
+function printAgentApi(): Plugin {
+  const middleware = createPrintMiddleware('/__print__')
+  return {
+    name: 'print-agent-api',
+    configureServer(server) {
+      server.middlewares.use(middleware)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
   // Production: https://dashboard.shalimarfashions.com/
@@ -210,10 +225,13 @@ export default defineConfig(({ command }) => ({
         '**/tsconfig.json',
         '**/tsconfig.*.json',
         '**/vite.config.ts',
+        '**/pages-root/**',
+        '**/scripts/**',
       ],
     },
   },
-    optimizeDeps: {
+  optimizeDeps: {
+    entries: ['index.html'],
     include: [
       'react',
       'react-dom',
@@ -221,8 +239,11 @@ export default defineConfig(({ command }) => ({
       'firebase/app',
       'firebase/auth',
       'firebase/firestore',
+      'firebase/functions',
       'pdfjs-dist/legacy/build/pdf.mjs',
     ],
+    // Heavy / flaky packages — discovering them during cold start can ETIMEDOUT on Desktop/iCloud.
+    exclude: ['tesseract.js', 'fast-xml-parser', 'xlsx'],
   },
   build: {
     rollupOptions: {
@@ -248,6 +269,7 @@ export default defineConfig(({ command }) => ({
     ...(command === 'serve' ? [ensureDevIndexHtml()] : []),
     pinelabsApiProxy(),
     tallyApiProxy(),
+    printAgentApi(),
     {
       name: 'html-cache-bust',
       transformIndexHtml(html) {

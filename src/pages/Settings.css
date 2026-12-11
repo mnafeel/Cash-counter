@@ -1507,6 +1507,11 @@ html[data-screen='tablet'] .settings-info {
   color: var(--cream-dim) !important;
 }
 
+.settings-cheque-cancel-sub--pending {
+  color: #e8b07a !important;
+  font-weight: 700;
+}
+
 .settings-cheque-cancel-btn {
   flex-shrink: 0;
   align-self: center;
@@ -2048,4 +2053,108 @@ html[data-screen='tablet'] .settings-info {
 html[data-screen='phone'] .settings-tab {
   font-size: 0.68rem;
   padding: 6px 4px;
+}
+
+.settings-print-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-print-panel select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #c9c4bc);
+  background: var(--surface, #fff);
+  font: inherit;
+  color: inherit;
+}
+
+.settings-print-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.settings-print-agent-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.settings-print-agent-pill--online {
+  color: #0f5c38;
+  background: #d9f5e7;
+}
+
+.settings-print-agent-pill--offline {
+  color: #7a3b12;
+  background: #f8e4d4;
+}
+
+.settings-print-refresh {
+  border: 1px solid var(--border, #c9c4bc);
+  background: var(--surface, #fff);
+  color: inherit;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.settings-print-refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.settings-print-panel code {
+  font-size: 0.85em;
+}
+
+.settings-print-pdf-default {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #0f5c38 25%, var(--border, #c9c4bc));
+  background: color-mix(in srgb, #d9f5e7 55%, transparent);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.settings-print-mode {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #c9c4bc);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-print-mode legend {
+  padding: 0 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.settings-print-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.settings-print-mode-option input {
+  margin-top: 3px;
 }

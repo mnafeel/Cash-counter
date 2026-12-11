@@ -111,30 +111,44 @@ import CloudAccountSettings from '../components/CloudAccountSettings'
 import CloudUsageSettings from '../components/CloudUsageSettings'
 import CloudLoginForm from '../components/CloudLoginForm'
 import CloudPinSettings from '../components/CloudPinSettings'
+import { getPrinterSettings, setPrinterSettings, type PrinterSettings } from '../utils/printerSettings'
+import {
+  forcePrinterOneSidedViaAgent,
+  isPrintAgentOnline,
+  listSystemPrinters,
+  resolveDefaultPrinterName,
+  type DiscoveredPrinter,
+} from '../utils/printerBridge'
 import './Settings.css'
 
 const WebsiteApiSettings = lazy(() => import('../components/WebsiteApiSettings'))
 const SiteAccessSettings = lazy(() => import('../components/SiteAccessSettings'))
 
 type SettingsField = 'openingCash' | 'openingBank'
-type SettingsTab = 'general' | 'tally' | 'pinelabs' | 'cloud' | 'website' | 'site'
-type GeneralSubTab = 'basics' | 'reports' | 'credit' | 'cheque' | 'data'
+type SettingsTab = 'general' | 'integrations' | 'cloud' | 'site'
+type GeneralSubTab = 'basics' | 'print' | 'reports' | 'credit' | 'cheque' | 'data'
+type IntegrationSubTab = 'tally' | 'pinelabs' | 'website'
 
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'General' },
-  { id: 'tally', label: 'Tally' },
-  { id: 'pinelabs', label: 'Pine Labs' },
+  { id: 'integrations', label: 'Integrations' },
   { id: 'cloud', label: 'Cloud' },
-  { id: 'website', label: 'Website API' },
   { id: 'site', label: 'Site Access' },
 ]
 
 const GENERAL_SUB_TABS: { id: GeneralSubTab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
+  { id: 'print', label: 'Print' },
   { id: 'reports', label: 'Reports' },
   { id: 'credit', label: 'Credit' },
   { id: 'cheque', label: 'Cheque' },
   { id: 'data', label: 'Data' },
+]
+
+const INTEGRATION_SUB_TABS: { id: IntegrationSubTab; label: string }[] = [
+  { id: 'tally', label: 'Tally' },
+  { id: 'pinelabs', label: 'Pine Labs' },
+  { id: 'website', label: 'Website API' },
 ]
 
 type BillEditFilter = 'all' | 'pending' | 'paid'
@@ -248,6 +262,12 @@ export default function Settings({
   const [searchParams, setSearchParams] = useSearchParams()
   const [tab, setTab] = useState<SettingsTab>('general')
   const [generalSubTab, setGeneralSubTab] = useState<GeneralSubTab>('basics')
+  const [integrationSubTab, setIntegrationSubTab] = useState<IntegrationSubTab>('tally')
+  const [printerSettings, setPrinterSettingsState] = useState<PrinterSettings>(() => getPrinterSettings())
+  const [systemPrinters, setSystemPrinters] = useState<DiscoveredPrinter[]>([])
+  const [printAgentOnline, setPrintAgentOnline] = useState(false)
+  const [printersBusy, setPrintersBusy] = useState(false)
+  const [printersStatus, setPrintersStatus] = useState('')
   const [openingStr, setOpeningStr] = useState(String(data.openingBalance))
   const [openingBankStr, setOpeningBankStr] = useState(String(data.openingBankBalance ?? 0))
   const [activeField, setActiveField] = useState<SettingsField | null>(null)
@@ -326,15 +346,88 @@ export default function Settings({
     const scrollEl =
       tab === 'general'
         ? generalScrollRef.current
-        : tab === 'tally'
-          ? tallyScrollRef.current
-          : tab === 'pinelabs'
-            ? pinelabsScrollRef.current
-            : tab === 'website'
-              ? websiteScrollRef.current
-              : cloudScrollRef.current
+        : tab === 'integrations'
+          ? integrationSubTab === 'tally'
+            ? tallyScrollRef.current
+            : integrationSubTab === 'pinelabs'
+              ? pinelabsScrollRef.current
+              : websiteScrollRef.current
+          : cloudScrollRef.current
     scrollEl?.scrollTo(0, 0)
-  }, [tab, generalSubTab])
+  }, [tab, generalSubTab, integrationSubTab])
+
+  function updatePrinterSetting<K extends keyof PrinterSettings>(key: K, value: PrinterSettings[K]) {
+    const next = setPrinterSettings({ [key]: value })
+    setPrinterSettingsState(next)
+  }
+
+  const refreshSystemPrinters = useCallback(async (autoSelectDefault = false) => {
+    setPrintersBusy(true)
+    setPrintersStatus('')
+    try {
+      const online = await isPrintAgentOnline()
+      setPrintAgentOnline(online)
+      const settings = getPrinterSettings()
+      if (!online) {
+        setSystemPrinters([])
+        if (settings.preferredPrinterName) {
+          setPrintersStatus(
+            `Default printer saved: ${settings.preferredPrinterName}. Printer service is currently unavailable.`,
+          )
+        } else {
+          setPrintersStatus(
+            'Printers unavailable. Default output is PDF until you refresh and select a printer.',
+          )
+        }
+        if (settings.outputMode === 'printer' && !settings.printerManuallySelected) {
+          updatePrinterSetting('outputMode', 'pdf')
+        }
+        return
+      }
+      const printers = await listSystemPrinters()
+      setSystemPrinters(printers)
+      if (printers.length === 0) {
+        setPrintersStatus(
+          settings.preferredPrinterName
+            ? `Default printer saved: ${settings.preferredPrinterName}. No printers found right now.`
+            : 'No printers found on this PC. Install or connect a printer, then refresh.',
+        )
+        if (settings.outputMode === 'printer' && !settings.printerManuallySelected) {
+          updatePrinterSetting('outputMode', 'pdf')
+        }
+        return
+      }
+      const current = settings.preferredPrinterName.trim()
+      if (autoSelectDefault && !current && settings.outputMode === 'printer') {
+        const resolved = resolveDefaultPrinterName(printers, current)
+        if (resolved) {
+          setPrinterSettings({
+            preferredPrinterName: resolved,
+            outputMode: 'printer',
+            printerManuallySelected: false,
+          })
+          setPrinterSettingsState(getPrinterSettings())
+        }
+      }
+      const saved = getPrinterSettings().preferredPrinterName
+      setPrintersStatus(
+        saved
+          ? `Default printer saved: ${saved}. ${printers.length} printer${printers.length === 1 ? '' : 's'} available.`
+          : `${printers.length} printer${printers.length === 1 ? '' : 's'} found. Select one to use printer mode.`,
+      )
+    } catch (error) {
+      setSystemPrinters([])
+      setPrintAgentOnline(false)
+      setPrintersStatus(error instanceof Error ? error.message : 'Could not load printers.')
+    } finally {
+      setPrintersBusy(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (tab !== 'general' || generalSubTab !== 'print') return
+    void refreshSystemPrinters(true)
+  }, [tab, generalSubTab, refreshSystemPrinters])
 
   useEffect(() => {
     billEditListRef.current?.scrollTo(0, 0)
@@ -1561,6 +1654,129 @@ export default function Settings({
             </>
             ) : null}
 
+            {generalSubTab === 'print' ? (
+            <>
+            <div className="settings-header">
+              <h2>Print</h2>
+              <p>
+                Jobs download as PDF by default (you can pick the save folder). Choose a printer
+                only when you want direct printing.
+              </p>
+            </div>
+            <section className="settings-panel settings-print-panel" aria-label="Printer settings">
+              <div className="settings-print-status-row">
+                <span
+                  className={`settings-print-agent-pill ${printAgentOnline && systemPrinters.length > 0 ? 'settings-print-agent-pill--online' : 'settings-print-agent-pill--offline'}`}
+                >
+                  {printAgentOnline && systemPrinters.length > 0
+                    ? 'Printer available'
+                    : 'Printer unavailable / disabled'}
+                </span>
+                <button
+                  type="button"
+                  className="settings-print-refresh"
+                  onClick={() => void refreshSystemPrinters(false)}
+                  disabled={printersBusy}
+                >
+                  {printersBusy ? 'Refreshing…' : 'Refresh printers'}
+                </button>
+              </div>
+
+              <p className="settings-print-pdf-default">
+                Default: <strong>PDF</strong>
+                {printerSettings.outputMode === 'pdf' || !printerSettings.preferredPrinterName
+                  ? ' — print downloads a PDF instantly (choose folder when prompted).'
+                  : ` — currently using printer “${printerSettings.preferredPrinterName}”.`}
+              </p>
+
+              <label className="settings-backup-field">
+                <span>Printer (optional)</span>
+                <select
+                  value={
+                    printerSettings.outputMode === 'printer'
+                      ? printerSettings.preferredPrinterName
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const name = e.target.value
+                    setPrinterSettingsState(
+                      setPrinterSettings({
+                        preferredPrinterName: name || printerSettings.preferredPrinterName,
+                        outputMode: name ? 'printer' : 'pdf',
+                        printerManuallySelected: Boolean(name),
+                      }),
+                    )
+                    if (name) {
+                      void forcePrinterOneSidedViaAgent(name).then((ok) => {
+                        if (ok) {
+                          setPrintersStatus(
+                            `Printer “${name}” set to one-sided (not two-sided) for all jobs.`,
+                          )
+                        }
+                      })
+                    }
+                  }}
+                  disabled={printersBusy || (!printAgentOnline && systemPrinters.length === 0)}
+                  aria-label="Printer optional"
+                >
+                  <option value="">PDF</option>
+                  {printerSettings.preferredPrinterName &&
+                  printerSettings.outputMode === 'printer' &&
+                  !systemPrinters.some((row) => row.name === printerSettings.preferredPrinterName) ? (
+                    <option value={printerSettings.preferredPrinterName}>
+                      {printerSettings.preferredPrinterName} (saved · unavailable)
+                    </option>
+                  ) : null}
+                  {systemPrinters.map((row) => (
+                    <option key={row.name} value={row.name}>
+                      {row.name}
+                      {row.isDefault ? ' (system default)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {printersStatus ? <p className="settings-backup-meta">{printersStatus}</p> : null}
+
+              {printerSettings.preferredPrinterName ? (
+                <p className="settings-backup-meta">
+                  Saved default printer: <strong>{printerSettings.preferredPrinterName}</strong>
+                  {printAgentOnline &&
+                  systemPrinters.some((row) => row.name === printerSettings.preferredPrinterName)
+                    ? printerSettings.outputMode === 'printer'
+                      ? ' — selected for direct print.'
+                      : ' — saved; choose it above to print instead of PDF.'
+                    : ' — saved, but currently unavailable.'}
+                </p>
+              ) : (
+                <p className="settings-backup-meta">No printer saved. Output stays as PDF.</p>
+              )}
+
+              <label className="settings-bill-edit-toggle">
+                <span className="settings-bill-edit-toggle-label">
+                  If PDF service is offline, open the browser print dialog (Save as PDF)
+                </span>
+                <span className="settings-bill-edit-toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={printerSettings.autoOpenPrintDialog}
+                    onChange={(e) => updatePrinterSetting('autoOpenPrintDialog', e.target.checked)}
+                    aria-label="If PDF service is offline, open the browser print dialog"
+                  />
+                  <span className="settings-bill-edit-toggle-track" aria-hidden="true" />
+                </span>
+              </label>
+              <p className="settings-backup-meta">
+                Paper size for return bills is fixed to <strong>A4</strong>. Printing to your saved
+                printer is always <strong>one-sided</strong> (separate sheets — not two-sided).
+                Choosing a printer above also sets that as the printer’s default. If a manually
+                selected printer is missing at print time, you will be asked: “Printer not found.
+                Shall I convert to PDF?”
+              </p>
+            </section>
+            </>
+            ) : null}
+
             {generalSubTab === 'reports' ? (
             <>
             <section className="settings-history-report settings-daily-report">
@@ -2412,6 +2628,17 @@ export default function Settings({
                             {row.kind === 'sale' ? 'Bill' : row.kind === 'expense' ? 'Expense' : 'Loan'}{' '}
                             · {formatMoney(row.amount)}
                           </span>
+                          {row.kind === 'sale' &&
+                          /pending ·/i.test(row.label) &&
+                          /counter/i.test(row.label) ? (
+                            <span className="settings-cheque-cancel-sub settings-cheque-cancel-sub--pending">
+                              Counter pending — created bill (if any) is separate
+                            </span>
+                          ) : row.kind === 'sale' && /bill created/i.test(row.label) ? (
+                            <span className="settings-cheque-cancel-sub">
+                              Utilities bill document — pending (if any) is separate
+                            </span>
+                          ) : null}
                           <span className="settings-cheque-cancel-sub">
                             Deleted {formatDate(row.deletedAt)}
                           </span>
@@ -2464,7 +2691,24 @@ export default function Settings({
           </div>
         )}
 
-        {tab === 'tally' && (
+        {tab === 'integrations' && (
+          <div className="settings-general">
+            <div className="settings-general-subtabs" role="tablist" aria-label="Integration sections">
+              {INTEGRATION_SUB_TABS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={integrationSubTab === item.id}
+                  className={`settings-general-subtab ${integrationSubTab === item.id ? 'settings-general-subtab--active' : ''}`}
+                  onClick={() => setIntegrationSubTab(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {integrationSubTab === 'tally' ? (
           <div className="settings-scroll" ref={tallyScrollRef}>
             <section className="settings-panel settings-tally">
               <div className="settings-header">
@@ -2558,9 +2802,9 @@ export default function Settings({
               )}
             </section>
           </div>
-        )}
+            ) : null}
 
-        {tab === 'pinelabs' && (
+            {integrationSubTab === 'pinelabs' ? (
           <div className="settings-scroll" ref={pinelabsScrollRef}>
             <section className="settings-panel settings-pinelabs">
               <div className="settings-header">
@@ -2701,6 +2945,16 @@ export default function Settings({
                 </p>
               )}
             </section>
+          </div>
+            ) : null}
+
+            {integrationSubTab === 'website' ? (
+          <div ref={websiteScrollRef}>
+            <Suspense fallback={<p className="settings-backup-meta">Loading Website API…</p>}>
+              <WebsiteApiSettings data={data} cloudLoggedIn={Boolean(cloudUser)} />
+            </Suspense>
+          </div>
+            ) : null}
           </div>
         )}
 
@@ -2869,14 +3123,6 @@ export default function Settings({
               </p>
             ) : null}
           </section>
-          </div>
-        )}
-
-        {tab === 'website' && (
-          <div ref={websiteScrollRef}>
-            <Suspense fallback={<p className="settings-backup-meta">Loading Website API…</p>}>
-              <WebsiteApiSettings data={data} cloudLoggedIn={Boolean(cloudUser)} />
-            </Suspense>
           </div>
         )}
 

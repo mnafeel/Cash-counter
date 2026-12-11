@@ -84,6 +84,7 @@
 }
 
 .pending-bills-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -117,6 +118,7 @@
 }
 
 .pending-bills-load {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -124,12 +126,13 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 8px 4px;
+  padding: 8px 6px;
   background: var(--brown-dark);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--cream);
   transition: background 0.15s, border-color 0.15s;
+  text-align: center;
 }
 
 .pending-bills-load:active {
@@ -148,13 +151,22 @@
 }
 
 .pending-bills-amount {
+  position: relative;
+  width: 100%;
   font-size: clamp(0.75rem, calc(var(--app-height, 800px) * 0.026), 0.95rem);
   font-weight: 800;
   line-height: 1.1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+}
+
+.pending-bills-amount__value {
+  display: block;
+  width: 100%;
+  text-align: center;
 }
 
 .pending-bills-tag {
@@ -168,15 +180,70 @@
   border-radius: 999px;
 }
 
+.pending-bills-tag--cb {
+  letter-spacing: 0.08em;
+  color: var(--brown-dark);
+  background: color-mix(in srgb, var(--accent, #c9a227) 35%, var(--cream-dim, #e8dcc8));
+}
+
+.pending-bills-tag--serial {
+  letter-spacing: 0.02em;
+  min-width: 1.2rem;
+  text-align: center;
+  color: var(--brown-dark);
+  background: color-mix(in srgb, var(--accent, #c9a227) 38%, var(--cream-dim, #e8dcc8));
+}
+
+.pending-bills-tag--muted {
+  font-size: 0.4rem;
+  padding: 0 4px;
+  opacity: 0.75;
+  background: color-mix(in srgb, var(--cream-dim, #e8dcc8) 70%, transparent);
+}
+
+.pending-bills-serial {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.62rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--cream-dim, #c9b8a4);
+  background: none;
+  pointer-events: none;
+}
+
+.pending-bills-item--settled {
+  opacity: 0.72;
+}
+
+.pending-bills-load--settled {
+  cursor: default;
+}
+
+.pending-bills-load--settled:disabled {
+  opacity: 1;
+}
+
 .pending-bills-name {
   font-size: 0.52rem;
   color: var(--cream);
   font-weight: 600;
   line-height: 1.1;
+  width: 100%;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: center;
 }
 
 .pending-bills-time {
@@ -184,6 +251,8 @@
   color: var(--cream-dim);
   font-weight: 600;
   line-height: 1;
+  width: 100%;
+  text-align: center;
 }
 
 .pending-bills-delete {

@@ -20,6 +20,25 @@
   overflow: hidden;
 }
 
+.customer-superman-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--cream);
+  background: var(--brown-dark);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.customer-superman-btn:active {
+  border-color: var(--cream);
+}
+
 .customer-head {
   display: flex;
   align-items: center;
