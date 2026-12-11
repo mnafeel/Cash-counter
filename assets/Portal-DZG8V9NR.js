@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-DAXXjFlN.js";import{f as t}from"./vendor-D7tWGQ-x.js";var n=e(t(),1);function r({children:e}){return typeof document>`u`?e:(0,n.createPortal)(e,document.body)}export{r as t};
